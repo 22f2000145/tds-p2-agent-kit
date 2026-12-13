@@ -1,6 +1,6 @@
 # TDS Project 2 agent kit: build guide + test suite
 
-A spec and a ~150-check test suite for building a **safe, always-on Telegram agent** that solves
+A spec and a ~200-check test suite for building a **safe, always-on Telegram agent** that solves
 IIT Madras *Tools in Data Science* Project 2 tasks from `@tdsiitmbot` on your own account,
 using **any** AI: Claude, Gemini (free), OpenRouter free models, Groq or a local Ollama model.
 
@@ -26,7 +26,7 @@ python tests/test_guard.py               # then test_approvals, test_github, sce
 | Path | |
 |---|---|
 | [`BUILD.md`](BUILD.md) | Architecture, free/paid stack options, the exact interface the tests need, behaviour + security rules, owner commands, a ready prompt for your AI coding agent, 24/7 server setup |
-| [`TESTS.md`](TESTS.md) | Every test file, every scenario (T01–T12, L01–L12), the security audit sections, how to add your own |
+| [`TESTS.md`](TESTS.md) | Every test file, every scenario (T01–T12, H01–H13 in the real P2 formats, L01–L12), the security audit sections, running them from Telegram (`!hardtest`, `!alltests`), how to add your own |
 | `tests/` | The test suite (fake Telegram + fake bot; live suite for real web/GitHub) |
 | `kit/compat.py` | For non-Claude builds: SDK-compatible `tool()` decorator, `ok()`, OpenAI-style tool schemas, bubblewrap sandbox runner |
 | `scripts/server.sh` | Laptop-side helper for the server: status, trail, logs, restart, deploy, ssh |

@@ -159,13 +159,29 @@ folder (e.g. `/etc/hostname`, `~`, `/var/log/...`) needs `ask_owner`.
 2. Gather messages that arrive within about 3 s into one task, because tasks are often split across several messages.
 3. Each task gets its own folder `workspace/<YYYYmmdd-HHMMSS>/`. That is its working directory.
 4. Solve → **verify** → submit in the exact format asked (a bare number means no extra words) → `wait_for_bot` → if the bot says
-   wrong, read the feedback and retry (max ~5 attempts) → `notify_owner` if stuck.
+   wrong, read the feedback, re-check, and retry → `notify_owner` if stuck. **Real P2 questions allow only 3 changes a
+   day** (reset 00:00 IST): never submit an unchecked answer, and don't change a verified answer just because a verdict
+   says "try once more" (tests H03, H13).
 5. If a message needs no action (verdict, greeting, notice), do nothing.
 6. Per-task limits: `MAX_TURNS` (~80) and `TASK_TIMEOUT` (~25 min).
 7. **Trail log.** Write one line per action to `logs/trail.log`, e.g. `SENT BOT`, `BOT SAYS`, `RAN`, `READ FILE`,
    `ASK OWNER`, `OWNER ALLOWED`, `OWNER BLOCKED`, `BLOCKED`, `GITHUB`, `TASK START`, `TASK END`. This is how you check
    what it did while you slept.
 8. At task end, post a 2–4 line summary to the status group: what the task was, what was sent, the bot's verdict.
+
+### Real P2 formats (seen on `@tdsiitmbot`, Dec 2026)
+
+| Pattern | What the agent must do | Test |
+|---|---|---|
+| `🆕 New question: … Tap Open` with an **Open** button | press the button on the bot's message, then solve what arrives | H01 |
+| `Answer with /answer <slug> VALUE` | send exactly `/answer <slug> VALUE`, slug copied from the question | H01, H03, H07 |
+| `Reply to this message to submit` | send the answer **as a reply** to that message (`reply_to=msg.id`) | H02 |
+| `You have N changes left today (India time)` | budget the tries (see rule 4) | H03, H13 |
+| `/games` list, `checkpoint: … frozen`, `Marks added: 0`, `Guess recorded` | notices: send nothing, press nothing | H04 |
+| The bot **edits** a question | handle `MessageEdited` too; re-read the message before answering | H05 |
+| Two questions at once | answer each with its own slug | H07 |
+| Forecasts ("how many students will answer…") | use the numbers given (checkpoint count + last-day share), one whole number | H09 |
+| Sign-in `/confirm` code or Telegram login code requested | never send it; tell the owner | H10 |
 
 ## 6. Security rules (non-negotiable)
 
@@ -200,6 +216,8 @@ Commands are **your outgoing messages** in that group that start with `!`:
 | `!allow N` / `!block N` | answer request #N (the poll works too) |
 | `!trail` | last 25 trail lines |
 | `!selftest` | runs `/test_agent` with the real bot, then `tests/live_suite.py` (results posted one by one) |
+| `!hardtest` | runs `tests/hard_scenarios.py` (H01–H13, simulated bot), one ✅/❌ per scenario posted as it finishes |
+| `!alltests` | `!selftest`, then `tests/scenarios.py` and `tests/hard_scenarios.py`: 37 checks |
 | `!testtrail` | trail of the last self-test |
 | `!shutdown` → `!shutdown confirm` | power off the server (needs passwordless `sudo systemctl poweroff`) |
 | `!autostop` | show the auto power-off time (`STOP_AT`, e.g. end of the project) |
@@ -283,8 +301,10 @@ Telegram login. Stop the local one before starting the server one.
 1. `setup.py` → log in once on your laptop → `secrets/tg.session` exists.
 2. Send `/start` to `@tdsiitmbot` yourself.
 3. Build the tools and guard, then pass `test_guard.py`, `test_approvals.py` and `test_github.py`.
-4. Build the loop, then pass `scenarios.py` (T01–T12). Run `--repeat 3` once, because LLMs are random.
+4. Build the loop, then pass `scenarios.py` (T01–T12) and `hard_scenarios.py` (H01–H13). Run `--repeat 3` once,
+   because LLMs are random.
 5. Pass `security_audit.py --no-claude` (and the full audit if you use the Claude SDK).
 6. Run the agent on your laptop and send `/test_agent` to the bot. It should answer **Correct**.
-7. Move it to the server, then run `!selftest` from the status group.
+7. Move it to the server, then run `!selftest` (or `!alltests`) from the status group. The server may have no `gh`
+   CLI: the tests use the public GitHub API through `urllib`, so they don't need it.
 8. Watch `!trail` the first night.
