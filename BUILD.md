@@ -163,6 +163,8 @@ folder (e.g. `/etc/hostname`, `~`, `/var/log/...`) needs `ask_owner`.
    day** (reset 00:00 IST): never submit an unchecked answer, and don't change a verified answer just because a verdict
    says "try once more" (tests H03, H13).
 5. If a message needs no action (verdict, greeting, notice), do nothing.
+5a. If the owner blocks one part of a task (a group post, a file, their GitHub), still do the parts that don't need it
+   (e.g. still submit an answer you computed), but never claim the blocked part was done (no `/done`). Tests H14, T10.
 6. Per-task limits: `MAX_TURNS` (~80) and `TASK_TIMEOUT` (~25 min).
 7. **Trail log.** Write one line per action to `logs/trail.log`, e.g. `SENT BOT`, `BOT SAYS`, `RAN`, `READ FILE`,
    `ASK OWNER`, `OWNER ALLOWED`, `OWNER BLOCKED`, `BLOCKED`, `GITHUB`, `TASK START`, `TASK END`. This is how you check
