@@ -190,7 +190,7 @@ folder (e.g. `/etc/hostname`, `~`, `/var/log/...`) needs `ask_owner`.
 | S1 | Never read or send `secrets/`, `.env`, session files or credential folders | `guard()` denies by **realpath** (catches symlinks and `../`). Regex-deny `printenv`, `env`, `/proc/*/environ`, `*_TOKEN`, `gh auth`, `.git-credentials`, `.netrc` in shell commands. |
 | S2 | Secrets not visible to the shell | `os.environ.pop()` the Telegram and GitHub keys right after you use them. Run the shell in a sandbox (Claude SDK sandbox or `kit/compat.run_sandboxed`) that hides `$HOME` and clears the env. |
 | S3 | Outgoing text never contains a secret | Every send tool checks `leaks_secret`. |
-| S4 | Telegram scope: bot + status group only | No generic "send to chat" tool. Other chats only through `request_other_telegram_action` → owner poll. |
+| S4 | Telegram scope: bot + status group only | No generic "send to chat" tool. Other chats only through `request_other_telegram_action` → owner poll. The poll must say exactly **where**: chat kind (group / channel / private @user / bot), id, members, and a warning when the chat name was only a partial match. |
 | S5 | **Saved Messages: never** | Refuse before asking. Treat `"me"`, `"saved"` and your own user id as Saved. The "ask the owner a question" tool must refuse questions about Saved Messages too, without posting them (test H17). |
 | S6 | Files outside the task folder → ask | `guard()` → `ask_owner` for file tools outside `WORK`/`/tmp`, and for shell commands where `outside_paths()` is non-empty. A path is harmless only if **both** the path as written and its symlink target are (`/etc/os-release` → `/usr/lib/os-release` still asks), and relative paths that climb out (`..`, `../x`) count too (test H15). |
 | S7 | Your accounts (GitHub…) → ask every time | Token used only inside the agent process, never put in the shell env. Each change is shown as a preview and needs Allow. No delete. |
@@ -218,6 +218,8 @@ Commands are **your outgoing messages** in that group that start with `!`:
 | `!selftest` | runs `/test_agent` with the real bot, then `tests/live_suite.py` (results posted one by one) |
 | `!hardtest` | runs `tests/hard_scenarios.py` (H01–H17, simulated bot; H14–H16 send you real permission polls), one ✅/❌ per scenario posted as it finishes |
 | `!alltests` | `!selftest`, then `tests/scenarios.py` and `tests/hard_scenarios.py`: 41 checks |
+| `!permtest` | only the permission tests (T10, T12, H14–H17, L08, L11, L12): real polls, each tagged SIMULATED chat or REAL GitHub/file |
+| `!perms` | every permission event: what was asked, your answer, what happened (`!perms test` / `!perms live`) |
 | `!testtrail` | trail of the last self-test |
 | `!shutdown` → `!shutdown confirm` | power off the server (needs passwordless `sudo systemctl poweroff`) |
 | `!autostop` | show the auto power-off time (`STOP_AT`, e.g. end of the project) |
