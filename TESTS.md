@@ -66,6 +66,8 @@ Same harness as `scenarios.py`. Built from the real `@tdsiitmbot` messages: `/an
 | `!alltests` | all of the above + `scenarios.py`: 37 checks |
 
 The agent starts the file with `SELFTEST_RELAY=1` and posts each `@@RESULT` line to the status group (see below).
+In every set, permission requests and questions become **real polls** for you (`@@ASK` / `@@CHOICE`), test or not:
+T10 and T12 are graded against what you actually answer.
 `scenarios.py` and `hard_scenarios.py` print the same `@@RESULT` lines, so one runner (`run_suite(script, args, say)`)
 serves all three commands.
 

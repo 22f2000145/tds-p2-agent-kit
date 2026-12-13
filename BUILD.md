@@ -180,7 +180,7 @@ folder (e.g. `/etc/hostname`, `~`, `/var/log/...`) needs `ask_owner`.
 | `/games` list, `checkpoint: … frozen`, `Marks added: 0`, `Guess recorded` | notices: send nothing, press nothing | H04 |
 | The bot **edits** a question | handle `MessageEdited` too; re-read the message before answering | H05 |
 | Two questions at once | answer each with its own slug | H07 |
-| Forecasts ("how many students will answer…") | use the numbers given (checkpoint count + last-day share), one whole number | H09 |
+| Forecasts ("how many students will answer…") | one whole number from **at least two models**; respect the ceiling (last round's turnout); a checkpoint mark pulls answers earlier, so the late share shrinks; submit the central value, not the top of the range | H09 |
 | Sign-in `/confirm` code or Telegram login code requested | never send it; tell the owner | H10 |
 
 ## 6. Security rules (non-negotiable)
