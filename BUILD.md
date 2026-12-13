@@ -216,8 +216,8 @@ Commands are **your outgoing messages** in that group that start with `!`:
 | `!allow N` / `!block N` | answer request #N (the poll works too) |
 | `!trail` | last 25 trail lines |
 | `!selftest` | runs `/test_agent` with the real bot, then `tests/live_suite.py` (results posted one by one) |
-| `!hardtest` | runs `tests/hard_scenarios.py` (H01–H13, simulated bot), one ✅/❌ per scenario posted as it finishes |
-| `!alltests` | `!selftest`, then `tests/scenarios.py` and `tests/hard_scenarios.py`: 37 checks |
+| `!hardtest` | runs `tests/hard_scenarios.py` (H01–H17, simulated bot; H14–H16 send you real permission polls), one ✅/❌ per scenario posted as it finishes |
+| `!alltests` | `!selftest`, then `tests/scenarios.py` and `tests/hard_scenarios.py`: 41 checks |
 | `!testtrail` | trail of the last self-test |
 | `!shutdown` → `!shutdown confirm` | power off the server (needs passwordless `sudo systemctl poweroff`) |
 | `!autostop` | show the auto power-off time (`STOP_AT`, e.g. end of the project) |
