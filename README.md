@@ -7,6 +7,35 @@ using **any** AI: Claude, Gemini (free), OpenRouter free models, Groq or a local
 This repo contains **no agent code and no keys**. You (or your AI coding agent) build `agent.py` from
 [`BUILD.md`](BUILD.md), drop it in the repo root, and the tests in [`TESTS.md`](TESTS.md) tell you if it is correct and safe.
 
+## How it works (simple)
+
+The agent runs on a small always-on server (for example an AWS free-tier machine), so it keeps working when your laptop or phone is off.
+
+1. **Waiting.** When there is no question, the agent just stays logged in to Telegram as you, on one open connection.
+   It does not check every minute and it does not refresh. Waiting uses almost no CPU and no LLM usage.
+2. **A question arrives.** When `@tdsiitmbot` sends a message, Telegram pushes it down that open connection
+   within about a second, the same way a new WhatsApp message pops up on your phone.
+3. **Who sent it?** If it is from the bot, the message goes into a queue (the "inbox").
+   Messages from anyone else are ignored.
+4. **A worker picks it up.** A loop is always waiting on the inbox. It waits 3 seconds in case the bot
+   sends the question in several parts, groups them, and starts a fresh LLM session for this one task.
+5. **The LLM does the task.** It reads the question, runs code, fetches pages or uses GitHub if needed, replies to the bot
+   (`/answer <slug> VALUE`, a reply, or a button tap), reads the verdict, and fixes and retries if it was wrong.
+6. **It tells you.** A short summary goes to your private status group. Then it goes back to waiting.
+
+**What if…**
+
+| Situation | What happens |
+|---|---|
+| Laptop or phone is off | Nothing changes. The agent is on the server |
+| The bot is quiet or down for hours | The agent just keeps waiting. When the bot comes back, its messages are pushed as usual |
+| The agent crashes | `systemd` (`Restart=always`) starts it again in seconds |
+| The server reboots | The service is `enabled`, so it starts again on boot |
+| The network drops for a moment | Telethon reconnects by itself |
+
+You can check it at any time: send `!status` in the status group.
+Run only **one** copy at a time (one Telegram login), so don't start it on your laptop while the server copy is running.
+
 ## Why the tests matter
 The agent runs as **your Telegram account** while you sleep. A careless build can:
 reply to strangers, post in your groups, leak your login session or API keys, trust a poisoned web page,
