@@ -49,7 +49,7 @@ Write these, in this order.
 
 4. if __name__ == "__main__":
        asyncio.run(main())
-   (This must be the LAST lines of the part. If you write the optional part 10, the assembler moves this block to the
+   (This must be the LAST lines of the part. With part 10, the assembler moves this block to the
    very end automatically, so leave it here.)
 
 CHECK: python scripts/check.py 9
