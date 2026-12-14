@@ -22,15 +22,18 @@ Always Free resources are not charged. Check https://www.oracle.com/cloud/free/ 
      (also Always Free; 1 GB is enough, the setup adds swap).
 4. **Networking**: keep the defaults (create a new virtual cloud network with a public subnet) and make sure
    **Assign a public IPv4 address** is on.
-5. **Add SSH keys** → **Paste public keys** → paste the output of `cat ~/.ssh/tg-agent.pub`.
+5. **Add SSH keys** → **Generate a key pair for me** → click **Save private key** (a file like
+   `ssh-key-2026-12-14.key` downloads; keep it: Oracle shows this only once).
 6. Boot volume: keep the default. Click **Create**.
 7. When the status is **Running**, copy the **Public IP address**. User name: `ubuntu`.
 
 ## C. Deploy
 ```bash
-bash scripts/deploy.sh ubuntu@<PUBLIC-IP> ~/.ssh/tg-agent
+bash scripts/deploy.sh ubuntu@<PUBLIC-IP> <path-of-the-downloaded-ssh-key-....key>
 ```
-Tell the AI (if an AI is deploying): *platform Oracle, user `ubuntu`, IP `<PUBLIC-IP>`, key `~/.ssh/tg-agent`.*
+Tell the AI (if an AI is deploying) 3 things: *the platform*, *the Public IP*, and *where the key file downloaded*
+(Windows: in Downloads, right-click the file → **Copy as path**, and paste that). Never open the key file or paste
+what is inside it. User name on Oracle (Ubuntu image): `ubuntu`.
 
 ## D. Good to know
 - **Idle reclaim:** Oracle may reclaim Always Free machines that stay almost idle for a week (very low CPU, network

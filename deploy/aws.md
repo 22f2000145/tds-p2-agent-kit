@@ -18,8 +18,8 @@ account unless you upgrade. That's enough for P2. A card is needed to verify you
    - Application and OS image: **Ubuntu** → **Ubuntu Server 24.04 LTS** (it says *Free tier eligible*).
    - Instance type: **t3.micro** (or whichever one is marked *Free tier eligible*).
    - Key pair → **Create new key pair** → name `tg-agent`, type **ED25519** (or RSA), format **.pem** → Create.
-     The file `tg-agent.pem` downloads. Move it: `mv ~/Downloads/tg-agent.pem ~/.ssh/ && chmod 600 ~/.ssh/tg-agent.pem`
-     (Windows/WSL: `cp /mnt/c/Users/<you>/Downloads/tg-agent.pem ~/.ssh/ && chmod 600 ~/.ssh/tg-agent.pem`).
+     The file `tg-agent.pem` downloads (keep it: AWS gives it only once). Leave it in Downloads: the deploy script
+     copies it to a safe place by itself.
    - Network settings: **Allow SSH traffic from** → **Anywhere** (only your key can log in) or **My IP**
      (safer, but you must update it when your home IP changes). No HTTP/HTTPS needed.
    - Storage: **20 GiB gp3**.
@@ -28,9 +28,11 @@ account unless you upgrade. That's enough for P2. A card is needed to verify you
 
 ## C. Deploy
 ```bash
-bash scripts/deploy.sh ubuntu@<PUBLIC-IP> ~/.ssh/tg-agent.pem
+bash scripts/deploy.sh ubuntu@<PUBLIC-IP> <path-of-the-downloaded-tg-agent.pem>
 ```
-Tell the AI (if an AI is deploying): *platform AWS, user `ubuntu`, IP `<PUBLIC-IP>`, key `~/.ssh/tg-agent.pem`.*
+Tell the AI (if an AI is deploying) 3 things: *the platform*, *the Public IP*, and *where the key file downloaded*
+(Windows: in Downloads, right-click the file → **Copy as path**, and paste that). Never open the key file or paste
+what is inside it. User name on AWS (Ubuntu image): `ubuntu`.
 (Creating the VM by clicks is the safest path on AWS: no access keys are needed at all.)
 
 ## D. Good to know

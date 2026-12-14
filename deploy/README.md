@@ -27,18 +27,20 @@ None of these needs any open port except SSH (22): the agent only makes outgoing
 
 ## The 3 steps (same on every platform)
 
-1. **Make an SSH key** (once, on your laptop). It is like a house key for your server:
-   ```bash
-   ssh-keygen -t ed25519 -f ~/.ssh/tg-agent -N "" -C tgagent
-   cat ~/.ssh/tg-agent.pub          # this PUBLIC part is what you paste into the cloud website
-   ```
-   Never share `~/.ssh/tg-agent` (without `.pub`): that is the private part.
-2. **Create the server** on your platform's page (5 minutes of clicking). Write down its **public IP** and the
-   **user name** (`ubuntu` on Oracle/Google/AWS with Ubuntu, `azureuser` on Azure, `tgagent` on Google if you used the key above).
+1. **Create the server** on your platform's page (5 minutes of clicking). While creating it, the website gives
+   you a **key file to download** (AWS `tg-agent.pem`, Azure `tg-agent.pem`, Oracle `ssh-key-....key`). It is like
+   the house key of your server: keep it, never share it or paste what is inside it. (Google is the exception:
+   see its page.)
+2. Write down 3 things: the server's **public IP**, the **user name** (`ubuntu` on Oracle/AWS, `azureuser` on
+   Azure, `tgagent` on Google), and **where the key file downloaded** (Windows: right-click it in Downloads →
+   **Copy as path**).
 3. **Deploy** from the repo folder on your laptop:
    ```bash
-   bash scripts/deploy.sh ubuntu@1.2.3.4 ~/.ssh/tg-agent
+   bash scripts/deploy.sh ubuntu@1.2.3.4 ~/Downloads/tg-agent.pem
+   # Windows path is fine too:  bash scripts/deploy.sh ubuntu@1.2.3.4 "C:\Users\you\Downloads\tg-agent.pem"
    ```
+   The first time, it copies the key into `~/.ssh` with safe permissions and remembers it, so later commands need
+   no path.
    It checks your laptop, copies the agent and your login over the encrypted SSH connection, installs everything,
    starts the agent as a service that restarts by itself and after reboots, and checks that it really runs.
    It ends with `DONE` or with a `FAIL` line that says what to do.
@@ -51,7 +53,7 @@ Give your AI coding agent (Claude Code, Gemini CLI, Codex, Copilot agent, Aider,
 [`../prompts/12_deploy.txt`](../prompts/12_deploy.txt) (or `python scripts/check.py prompt deploy`). It will:
 ask which platform, check your laptop, tell you exactly what to click (or run the cloud's command-line tool after
 **you** log in), run `deploy.sh`, fix problems, and prove the agent survives a reboot. You only approve steps and give
-the IP / user name / key path. You never paste passwords, card numbers, Telegram codes or API keys into the chat.
+the IP and the path of the downloaded key file. You never paste passwords, card numbers, Telegram codes or API keys into the chat.
 
 ## Every day after that
 

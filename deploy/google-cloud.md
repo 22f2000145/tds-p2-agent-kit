@@ -17,8 +17,10 @@ US$300 trial credit. A card is needed to verify you. Check https://cloud.google.
    - Machine configuration: **E2** → Machine type **e2-micro**.
    - **OS and storage** → **Change** → Operating system **Ubuntu**, version **Ubuntu 24.04 LTS (x86/64)**,
      boot disk type **Standard persistent disk**, size **30** GB → Select.
-   - **Security** → **Manage access** → **Add item** (SSH keys) → paste the output of `cat ~/.ssh/tg-agent.pub`.
-     Google uses the word at the end of the key (`tgagent`) as your user name.
+   - **Security** → **Manage access** → **Add item** (SSH keys) → paste the line the AI gives you.
+     (Google is the only platform here that doesn't hand out a key file. So the AI makes one on your laptop with
+     `ssh-keygen -t ed25519 -f ~/.ssh/tg-agent -N "" -C tgagent` and shows you its PUBLIC line, `ssh-ed25519 AAAA... tgagent`,
+     which is safe to paste. Google uses the last word, `tgagent`, as your user name.)
    - Firewall: leave all boxes empty (no web ports needed).
 3. **Create**. When the green tick appears, copy the **External IP**.
 
@@ -26,7 +28,8 @@ US$300 trial credit. A card is needed to verify you. Check https://cloud.google.
 ```bash
 bash scripts/deploy.sh tgagent@<EXTERNAL-IP> ~/.ssh/tg-agent
 ```
-Tell the AI (if an AI is deploying): *platform Google Cloud, user `tgagent`, IP `<EXTERNAL-IP>`, key `~/.ssh/tg-agent`.*
+Tell the AI (if an AI is deploying): *platform Google Cloud* and the *External IP*. It already knows the key
+(`~/.ssh/tg-agent`, it made it) and the user name (`tgagent`).
 
 ### Optional: let the AI create the VM with gcloud
 Install the CLI (https://cloud.google.com/sdk/docs/install), then **you** run `gcloud auth login` (a browser opens;

@@ -111,7 +111,8 @@ on the page (section 4). Never ask for the code in the chat.
 
 Follow `prompts/12_deploy.txt` exactly (`python scripts/check.py prompt deploy`). In short: help the user pick a
 platform (`deploy/README.md`: Azure for Students = no card; Oracle / Google Cloud = free forever; AWS = ~6 months),
-make the SSH key, guide the account and server clicks from the platform page, then with permission
+guide the account and server clicks from the platform page (the cloud gives a key file to download), then ask the
+user for the server's **Public IP** and the **path of the downloaded key file** (never its contents), then with permission
 `bash scripts/deploy.sh USER@IP KEYFILE` until it prints **DONE**, then prove it: `bash scripts/deploy.sh status`,
 `!status` in Telegram, a reboot test and a crash test.
 

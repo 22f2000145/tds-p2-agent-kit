@@ -28,22 +28,33 @@ STEPS
    - `python scripts/check.py all` must PASS. If it fails, stop: the agent must be fixed first (BUILD.md §0).
    - `ls secrets/tg.session` must exist. If not: ask the student to run `python setup.py` in their own terminal
      (they type the Telegram code there), then continue.
-   - `test -f ~/.ssh/tg-agent || ssh-keygen -t ed25519 -f ~/.ssh/tg-agent -N "" -C tgagent` (skip for AWS if the
-     student downloads a .pem key there). Show `cat ~/.ssh/tg-agent.pub` (public, safe to show).
+   - Do NOT make an SSH key yourself (except for Google Cloud, step 4). The cloud website gives the student a
+     private key file to download while creating the server; you only ask for its path.
 2. Ask which platform. Give this short guide: no credit card → Azure for Students (college email); free forever →
    Oracle Cloud or Google Cloud e2-micro; already has AWS → AWS Free plan.
 3. Account: give the student section A of the platform page in short numbered steps, and wait until they say it's done.
    (Account creation needs their card/phone/email: they do it, you never see those.)
 4. Create the server:
-   - Default: give section B of the platform page as numbered click-steps, including which public key to paste.
-     Ask them for the PUBLIC IP when the VM is running.
+   - Default: give section B of the platform page as numbered click-steps. Stress the key step: AWS "Create new
+     key pair" (.pem), Azure "Generate new key pair" → "Download private key and create resource", Oracle
+     "Generate a key pair for me" → "Save private key". The file is shown only once: they must keep it.
+   - When the VM is running, ask exactly two things, one at a time:
+       a) "What is the server's Public IP address?" (from the VM page)
+       b) "Where did the key file download? Paste its path. On Windows: open Downloads, right-click the file →
+          Copy as path, then paste it here." A Windows path like C:\Users\me\Downloads\tg-agent.pem is fine
+          (deploy.sh converts it). Never open, cat or print the key file; never ask for its contents.
+   - Google Cloud only (it gives no key file): run
+     `test -f ~/.ssh/tg-agent || ssh-keygen -t ed25519 -f ~/.ssh/tg-agent -N "" -C tgagent`, show
+     `cat ~/.ssh/tg-agent.pub` (the PUBLIC line, safe to show) for them to paste in the SSH keys box, and use
+     KEYFILE=~/.ssh/tg-agent.
    - Only for Azure or Google Cloud, and only if the CLI is installed and the student prefers it: ask them to run
      the login command themselves (`az login` / `gcloud auth login` and `gcloud config set project ...`), then with
      permission run the "let the AI create the VM" commands from the page, exactly, and read the IP from the output.
    - User name: Azure `azureuser`; Google `tgagent`; Oracle and AWS (Ubuntu image) `ubuntu`.
 5. `bash scripts/deploy.sh test-ssh USER@IP KEYFILE`. If it fails, use the "If something fails" table in
    deploy/README.md (wrong user, wrong IP, SSH port closed, key permissions), help the student fix it, retry.
-6. With permission: `bash scripts/deploy.sh USER@IP KEYFILE` (add `--stop-local` only if it says the agent runs on
+6. With permission: `bash scripts/deploy.sh USER@IP KEYFILE` (KEYFILE = the path they gave, in quotes; deploy.sh
+   copies it into ~/.ssh and saves that path in .server_key) (add `--stop-local` only if it says the agent runs on
    the laptop and the student agreed to stop it). It must end with "DONE". If it ends with "DEPLOY FAILED", read the
    FAIL line, match it in the table, fix the cause, and run it again (it is safe to repeat).
 7. Prove it works:
@@ -51,12 +62,13 @@ STEPS
    b) Ask the student to send `!status` in their "🤖 TDS P2 Agent" Telegram group and tell you the reply starts with
       "🤖 alive".
    c) Reboot test (with permission): `bash scripts/deploy.sh ssh` is interactive, so instead run
-      `ssh -i KEYFILE USER@IP 'sudo systemctl reboot'`, wait 90 seconds, then `bash scripts/deploy.sh status`
+      `ssh -i "$(cat .server_key)" USER@IP 'sudo systemctl reboot'`, wait 90 seconds, then `bash scripts/deploy.sh status`
       must show `active` again with a NEW "agent up as" line. (If the IP changed: cloud console → new IP → deploy again.)
-   d) Crash test: `ssh -i KEYFILE USER@IP 'sudo systemctl kill -s KILL tg-agent'`, wait 20 seconds,
+   d) Crash test: `ssh -i "$(cat .server_key)" USER@IP 'sudo systemctl kill -s KILL tg-agent'`, wait 20 seconds,
       `bash scripts/deploy.sh status` must show `active` again.
 8. Final report to the student, short and plain:
-   - platform, IP, user, key file path (never the key itself), and that .server_host/.server_key remember them;
+   - platform, IP, user, where the key is now (~/.ssh/tg-agent-server.*, never its contents), and that
+     .server_host/.server_key remember them; tell them to keep the downloaded key file too (a backup);
    - the commands: `bash scripts/deploy.sh status | trail | logs | update | restart`;
    - "Don't run agent.py on your laptop any more";
    - what to delete when P2 is over (section D of the platform page), and to revoke any key they pasted anywhere;

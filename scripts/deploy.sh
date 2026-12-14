@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Put the agent on your cloud server and keep it running 24/7. Run it on your LAPTOP, from the repo folder.
 #
-#   bash scripts/deploy.sh USER@IP KEYFILE        first time, e.g.  bash scripts/deploy.sh ubuntu@1.2.3.4 ~/Downloads/key.pem
+#   bash scripts/deploy.sh USER@IP KEYFILE        first time. KEYFILE = the private key the cloud website downloaded,
+#                                                 e.g. ~/Downloads/key.pem or C:\Users\me\Downloads\key.pem (WSL)
 #   bash scripts/deploy.sh                        again later (remembers the server in .server_host / .server_key)
 #   bash scripts/deploy.sh status | logs | trail | restart | stop | start | ssh | update | test-ssh
 #
@@ -25,16 +26,35 @@ for a in "$@"; do
     *) ARGS+=("$a");;
   esac
 done
+# ---- the key file the cloud gave you (AWS .pem, Azure _key.pem, Oracle .key): keep a safe copy in ~/.ssh
+is_private_key() { head -c 200 "$1" 2>/dev/null | grep -q "PRIVATE KEY"; }   # reads only the header line, prints nothing
+safe_key() {   # copy KEY into ~/.ssh with permissions 600 (Windows drives can't do 600); echo the new path
+  local src="$1" dst
+  mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+  case "$src" in "$HOME/.ssh/"*) chmod 600 "$src"; echo "$src"; return;; esac
+  dst="$HOME/.ssh/tg-agent-server.${src##*.}"
+  if [ -f "$dst" ] && ! cmp -s "$src" "$dst"; then dst="$HOME/.ssh/tg-agent-server-$(date +%Y%m%d-%H%M%S).${src##*.}"; fi
+  cp "$src" "$dst" && chmod 600 "$dst" && echo "$dst"
+}
+to_unix_path() {   # accept a Windows path as pasted: C:\Users\me\Downloads\key.pem -> /mnt/c/Users/me/Downloads/key.pem
+  local p="${1%\"}"; p="${p#\"}"; p="${p%\'}"; p="${p#\'}"
+  if [[ "$p" =~ ^[A-Za-z]:[\\/] ]]; then
+    if command -v wslpath >/dev/null; then p=$(wslpath -u "$p"); else
+      local d; d=$(echo "${p:0:1}" | tr 'A-Z' 'a-z'); p="/mnt/$d/${p:3}"; p="${p//\\//}"; fi
+  fi
+  echo "${p/#\~/$HOME}"
+}
+
 HOST="${ARGS[0]:-${TG_AGENT_HOST:-$(cat .server_host 2>/dev/null)}}"
 KEY="${ARGS[1]:-${TG_AGENT_KEY:-$(cat .server_key 2>/dev/null)}}"
-KEY="${KEY/#\~/$HOME}"
+[ -n "$KEY" ] && KEY=$(to_unix_path "$KEY")
 [ -n "$HOST" ] || fail "say which server: bash scripts/deploy.sh USER@IP KEYFILE   (USER is ubuntu / azureuser / opc ..., see deploy/README.md)"
 [[ "$HOST" == *@* ]] || fail "'$HOST' must look like USER@IP, e.g. ubuntu@1.2.3.4"
 SSH_OPTS=(-o ConnectTimeout=15 -o ServerAliveInterval=20 -o StrictHostKeyChecking=accept-new -o BatchMode=yes)
 if [ -n "$KEY" ]; then
-  [ -f "$KEY" ] || fail "key file not found: $KEY"
-  chmod 600 "$KEY" 2>/dev/null || true
-  [ "$(stat -c %a "$KEY" 2>/dev/null || stat -f %Lp "$KEY")" = 600 ] || warn "key file permissions are not 600 (on Windows drives: copy it into ~/.ssh first)"
+  [ -f "$KEY" ] || fail "key file not found: $KEY   (check the path of the file the cloud downloaded; Windows: right-click it -> Copy as path)"
+  is_private_key "$KEY" || fail "$KEY is not a private key. Use the PRIVATE key file the cloud downloaded (not the .pub)"
+  KEY=$(safe_key "$KEY") || fail "could not copy the key into ~/.ssh"
   SSH_OPTS+=(-i "$KEY")
 fi
 S() { ssh "${SSH_OPTS[@]}" "$HOST" "$@"; }

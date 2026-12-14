@@ -208,16 +208,17 @@ Pick a platform and follow its page (account, which boxes to click, clean-up):
 | **Google Cloud e2-micro** | Yes, only to verify | [deploy/google-cloud.md](deploy/google-cloud.md) |
 | **AWS Free plan** (~6 months) | Yes, only to verify | [deploy/aws.md](deploy/aws.md) |
 
+While creating the server, the cloud page gives you a **key file to download** (keep it). Then:
 ```bash
-ssh-keygen -t ed25519 -f ~/.ssh/tg-agent -N "" -C tgagent     # once: paste ~/.ssh/tg-agent.pub into the cloud page
-bash scripts/deploy.sh USER@PUBLIC-IP ~/.ssh/tg-agent           # USER: ubuntu / azureuser / tgagent (see the page)
+bash scripts/deploy.sh USER@PUBLIC-IP "PATH-OF-THE-DOWNLOADED-KEY"   # USER: ubuntu / azureuser (see the page)
+# e.g.  bash scripts/deploy.sh ubuntu@1.2.3.4 "C:\Users\you\Downloads\tg-agent.pem"
 ```
 It checks everything, installs, starts the agent as a service that restarts by itself and after reboots, and ends
 with **DONE** (or a FAIL line that says what to do: table in [deploy/README.md](deploy/README.md#if-something-fails)).
 Then send `!status` in your status group.
 
 Prefer an AI to do it? `python scripts/check.py prompt deploy` → give the text to your AI coding agent. You only
-approve steps and tell it the IP, user name and key path.
+approve steps and tell it the server IP and where the key file downloaded.
 
 #### Step 9. Every day, and when P2 is over
 
