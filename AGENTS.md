@@ -137,8 +137,9 @@ Tell the user, in plain words:
 - the agent runs 24/7 on <platform> at <IP>; it restarts by itself and after reboots; all checks passed
   (FULL TEST OK on the laptop, PRE-DEPLOY OK, POST-DEPLOY OK, LIVE TEST OK and !alltests N/N in Telegram,
   reboot, crash);
-- in Telegram, status group: `!status`, `!trail`, `!pause`, `!resume`, `!stop`; tests any time: `!selftest`,
-  `!alltests`, `!permtest`, `!hardtest`, `!scenariotest`, `!testtrail`; answer 🔐 requests by tapping the
+- in Telegram, status group (`!help` lists them, grouped): `!status`; logs `!trail`, `!log`, `!perms`; control
+  `!pause`, `!resume`, `!stop`; tests `!tests` (a menu to pick which), or `!selftest`, `!permtest`, `!scenariotest`,
+  `!hardtest`, `!alltests` / `!fulltest` (everything), `!testtrail`; answer 🔐 requests by tapping the
   poll or replying `allow` / `block` (no answer in 10 min = blocked);
 - from the laptop: `bash scripts/deploy.sh status | trail | logs | update`; health check any time:
   `python scripts/check.py postdeploy`; test any time in Telegram (`/test_agent`, `!alltests`), results also

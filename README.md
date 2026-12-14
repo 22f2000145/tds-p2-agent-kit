@@ -244,8 +244,15 @@ python scripts/check.py postdeploy   # full health check of the server, any time
 python scripts/check.py livetest     # real test through Telegram, any time (+ send /test_agent)
 ```
 Changed a key? `python scripts/keys.py`, then `bash scripts/deploy.sh` again (`update` copies code only).
-In Telegram (your status group): `!status` · `!trail` · `!pause` · `!resume` · `!stop` · `!allow N` / `!block N` · `!help`.
-Tests from Telegram, any time: `!selftest` (real `/test_agent` + live checks) · `!alltests` (everything) · `!permtest` · `!hardtest` · `!scenariotest` · `!testtrail` (their steps).
+In Telegram, in your "🤖 TDS P2 Agent" group (send `!help` to see them all, grouped):
+
+| Group | Commands |
+|---|---|
+| 📊 Status | `!status` |
+| 📜 Logs | `!trail` (last actions) · `!log` (last log lines, keys hidden) · `!perms` (every permission asked) |
+| 🎛 Control | `!pause` · `!resume` · `!stop` · `!allow N` / `!block N` |
+| 🧪 Tests | `!tests` (a menu: pick Quick / Permissions / Scenarios / Hard / **Full**) · or directly: `!livetest` · `!selftest` · `!permtest` · `!scenariotest` · `!hardtest` · `!alltests` = `!fulltest` (everything) · `!testtrail` (steps of the last run) |
+| 🖥 Server | `!autostop` · `!shutdown` |
 When it asks 🔐 *Permission* or *Question*, tap the poll or reply `allow` / `block` (no answer in 10 min = blocked).
 
 **Never run `python agent.py` on your laptop while the server copy runs.**

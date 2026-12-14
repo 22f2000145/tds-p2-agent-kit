@@ -1,5 +1,5 @@
-YOUR TASK: write parts/10_test_commands.py  (run the test suites from Telegram: !selftest,
-!hardtest, !scenariotest, !alltests, !permtest, !testtrail)
+YOUR TASK: write parts/10_test_commands.py  (run the test suites from Telegram: !tests (menu), !selftest,
+!hardtest, !scenariotest, !alltests / !fulltest, !permtest, !testtrail)
 
 Already defined (use, do not redefine): asyncio, dt, json, os, re, sys, log, trail, ROOT, LOGS, client,
 status_entity, bot_entity, state, ask_owner, owner_choice, _send.
@@ -60,7 +60,17 @@ Write these, in this order.
    - if state.get("selftest"): await event.reply("🧪 A test run is already going."); return
    - "!selftest" -> asyncio.ensure_future(run_selftest())
    - "!hardtest" -> run_named_suites(["hard"]); "!permtest" -> ["perm"]; "!scenariotest" -> ["scenarios"]
-   - "!alltests" -> a coroutine that awaits run_selftest() then run_named_suites(["scenarios", "hard"])
+   - "!alltests" or "!fulltest" -> a coroutine that awaits run_selftest() then run_named_suites(["scenarios", "hard"])
+   - "!tests" -> a MENU, the owner picks: start a coroutine that does
+        pick = await owner_choice("🧪 Which tests?", list(TEST_MENU), timeout=600)
+        and then runs the command TEST_MENU[pick] the same way as typing it (unknown answer / "NO ANSWER" /
+        skip -> post "🧪 No tests started." and stop), where
+        TEST_MENU = {"⚡ Quick: real /test_agent + live checks (5-10 min)": "!selftest",
+                     "🔐 Permissions only (5 min)": "!permtest",
+                     "📋 12 classic scenarios (10-15 min)": "!scenariotest",
+                     "🔥 17 hard P2 scenarios (15-25 min)": "!hardtest",
+                     "✅ FULL: everything (20-40 min)": "!alltests"}
+        (define TEST_MENU at module level, before run_test_command)
    (start them with asyncio.ensure_future so the command returns at once)
 
 CHECK: python scripts/check.py 10

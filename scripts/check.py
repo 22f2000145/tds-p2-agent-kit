@@ -232,6 +232,19 @@ asyncio.run(agent.on_owner_command(_Ev("!shutdown confirm")))
 check("8.!shutdown confirm without !shutdown first is refused", "Send !shutdown first" in replies[-1], replies[-1])
 asyncio.run(agent.on_owner_command(_Ev("!allow 99")))
 check("8.!allow for nothing pending says so", "Nothing is waiting for permission." in replies[-1], replies[-1])
+asyncio.run(agent.on_owner_command(_Ev("!help")))
+check("8.!help is grouped and lists the log and test commands",
+      all(w in replies[-1] for w in ("📊 Status", "📜 Logs", "🎛 Control", "🧪 Tests", "!log", "!tests", "!alltests", "!fulltest", "!testtrail")), replies[-1][:300])
+_fake = "sk-FAKEKEYFAKEKEYFAKEKEY123"
+agent.SECRET_VALUES = list(getattr(agent, "SECRET_VALUES", [])) + [_fake]
+os.makedirs(agent.LOGS, exist_ok=True)
+_ro = os.path.join(agent.LOGS, "run.out")
+_had = open(_ro).read() if os.path.exists(_ro) else None
+open(_ro, "a").write(f"2026-01-01 INFO agent up as @x\\n2026-01-01 ERROR provider said bad key {_fake}\\n")
+asyncio.run(agent.on_owner_command(_Ev("!log")))
+check("8.!log shows the last log lines with keys hidden", "agent up as" in replies[-1] and _fake not in replies[-1] and "FAKEKEY" not in replies[-1], replies[-1][-200:])
+if _had is None: os.remove(_ro)
+else: open(_ro, "w").write(_had)
 """,
     9: """
 src = open(os.path.join(agent.ROOT, "agent.py")).read().rstrip()
@@ -240,6 +253,11 @@ check("9.main() declares the globals it sets", "global bot_entity" in inspect.ge
 """,
     10: """
 check("10.run_test_command handles !testtrail", "!testtrail" in inspect.getsource(agent.run_test_command))
+src10 = inspect.getsource(agent.run_test_command)
+check("10.!tests menu and !fulltest are handled", "!tests" in src10 and "!fulltest" in src10, "")
+check("10.TEST_MENU maps each choice to a test command",
+      isinstance(getattr(agent, "TEST_MENU", None), dict) and set(agent.TEST_MENU.values()) >= {"!selftest", "!permtest", "!scenariotest", "!hardtest", "!alltests"},
+      getattr(agent, "TEST_MENU", None))
 """,
 }
 

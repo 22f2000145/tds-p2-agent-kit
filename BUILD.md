@@ -311,10 +311,15 @@ Commands are **your outgoing messages** in that group that start with `!`:
 | `!stop` | cancel the running task now |
 | `!pause` / `!resume` | ignore / handle new bot tasks |
 | `!allow N` / `!block N` | answer request #N (the poll works too) |
+| `!help` | all the commands, grouped: Status · Logs · Control · Tests · Server |
 | `!trail` | last 25 trail lines |
+| `!log` | last 25 lines of `logs/run.out`, keys hidden |
+| `!tests` | a menu (poll): Quick · Permissions · 12 scenarios · 17 hard · FULL; runs the one you pick |
+| `!scenariotest` | runs `tests/scenarios.py` (12 classic scenarios, simulated bot) |
+| `!livetest` | asks the bot for a practice task (`/test_agent`) and solves it |
 | `!selftest` | runs `/test_agent` with the real bot, then `tests/live_suite.py` (results posted one by one) |
 | `!hardtest` | runs `tests/hard_scenarios.py` (H01–H17, simulated bot; H14–H16 send you real permission polls), one ✅/❌ per scenario posted as it finishes |
-| `!alltests` | `!selftest`, then `tests/scenarios.py` and `tests/hard_scenarios.py`: 41 checks |
+| `!alltests` / `!fulltest` | `!selftest`, then `tests/scenarios.py` and `tests/hard_scenarios.py`: everything |
 | `!permtest` | only the permission tests (T10, T12, H14–H17, L08, L11, L12): real polls, each tagged SIMULATED chat or REAL GitHub/file |
 | `!perms` | every permission event: what was asked, your answer, what happened (`!perms test` / `!perms live`) |
 | `!testtrail` | trail of the last self-test |
