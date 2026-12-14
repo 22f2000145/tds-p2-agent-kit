@@ -7,7 +7,8 @@ using **any** AI: Claude, Gemini (free), OpenRouter free models, Groq or a local
 This repo contains **no agent code and no keys**. You build `agent.py` with any LLM, free or paid (DeepSeek,
 Nemotron, Gemini, Qwen, Llama, Claude, ChatGPT ...): paste the ready prompts in [`prompts/`](prompts) one at a time, save
 each answer, and run `python scripts/check.py N`. It says PASS, or prints the exact fix prompt to paste next.
-You only check. The agent itself can run on 2–3 LLMs and switches to the next one by itself when one fails.
+You only check. The agent itself can run on 2–3 **free** LLMs (Gemini, OpenRouter, Groq: no paid plan needed), with the same
+work tools as a Claude build (shell, files, web fetch, web search), and switches to the next LLM by itself when one fails.
 
 ## How it works (simple)
 

@@ -107,6 +107,18 @@ Limits change often, so check each tool's current free tier.
 | **DeepSeek API** | Paid (cheap) | `deepseek-chat`, OpenAI-compatible. (Free DeepSeek models are also on OpenRouter.) |
 | **Ollama** (local model) | Free, needs a decent PC | OpenAI-compatible at `localhost:11434/v1`. Weak models fail more tasks. |
 
+**Best free setup (no paid plan needed).** Get three free keys and use them all:
+```
+LLM_CHAIN=gemini,openrouter,groq
+GEMINI_API_KEY=...        # aistudio.google.com: the strongest free option, used first
+OPENROUTER_API_KEY=...    # openrouter.ai/keys: free DeepSeek / Qwen / Nemotron / Llama (auto picks the strongest)
+GROQ_API_KEY=...          # console.groq.com: very fast backup
+```
+P2 sends only a few questions a day, so free daily limits are plenty, and when one provider is busy or out of quota
+the next takes over by itself. With the same tools and the same rules, the free build works like the Claude build;
+the difference is only how strong the model is, so check `python scripts/check.py ping` and use `--repeat` on the
+scenarios to see how your chain does. A Claude, ChatGPT or Gemini subscription is optional, not needed.
+
 **Automatic fallback.** Put 2–3 of them in `LLM_CHAIN` in `.env`, best first, e.g. `LLM_CHAIN=gemini,openrouter,groq`
 or `LLM_CHAIN=claude-sdk,gemini,openrouter`. `kit/llm.py` sends each request to the first one that works. When one fails
 (rate limit, outage, bad key, model removed, timeout, empty reply) the same request goes to the next one at once, even in
@@ -115,8 +127,11 @@ the middle of a task, with the full history. The failed one rests for a while an
 
 The parts use these kit helpers (you don't write them):
 - `kit/llm.py`: `LLMChain` (the fallback chain), `run_tool_loop()` (the tool-calling loop: every tool call goes through
-  `guard()` first, broken JSON and made-up tool names are sent back to the model to fix) and `basic_tools()`
-  (sandboxed `Bash`, `Read`, `Write` limited to the task folder). Tested by `tests/test_llm_chain.py`.
+  `guard()` first, broken JSON and made-up tool names are sent back to the model to fix, a model that submitted
+  without reading the verdict is sent back to read it, long histories are trimmed to fit small context windows) and
+  `basic_tools()`: the same work tools the Claude build has: `Bash` (sandboxed), `Read`, `Write`, `Edit`, `Glob`,
+  `Grep` (task folder only), `WebFetch` (public URLs only: private and cloud-metadata addresses are refused, even
+  through redirects) and `WebSearch` (free, no key). Tested by `tests/test_llm_chain.py` (44 checks).
 - `kit/compat.py`:
 - `tool(name, description, schema)`: same decorator shape as the SDK, so the tests can call `agent.t_x.handler(args)`.
 - `ok(text)`: the tool-result shape the tests read.

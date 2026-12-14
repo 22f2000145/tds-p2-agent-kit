@@ -30,7 +30,7 @@ This is the first part. Nothing exists yet. Write these, in this order.
    else:
        from kit.compat import tool
    In BOTH cases also:
-       from kit.llm import LLMChain, run_tool_loop, basic_tools, is_provider_error, AllProvidersFailed
+       from kit.llm import LLMChain, run_tool_loop, basic_tools, is_provider_error, AllProvidersFailed, p2_nudge
    LLM_ENV = {k: v for k, v in os.environ.items()
               if k.startswith("LLM_") or k.endswith(("_API_KEY", "_MODEL", "_BASE_URL"))}
    (a private copy of the LLM settings; used later to build the LLM chain after the keys leave os.environ)
