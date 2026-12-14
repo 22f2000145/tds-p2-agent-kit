@@ -1,6 +1,8 @@
 # Build guide: a safe Telegram task agent for TDS Project 2
 
-This is the full spec. The easy way to build it with **any** LLM, free or paid (DeepSeek, Nemotron, Gemini,
+This is the full spec. **The easiest way: open the repo in an AI coding agent and say "Read AGENTS.md and set up my
+P2 agent"** ([`AGENTS.md`](AGENTS.md) makes it do everything below, asking you only for keys, logins and permission).
+The manual way to build it with **any** LLM, free or paid (DeepSeek, Nemotron, Gemini,
 Llama, Qwen, Claude, ChatGPT ...), is the step-by-step path below: you paste one prompt at a time, save the answer,
 and run one check. You never have to read the code: the checker tells you PASS or gives you the next prompt to paste.
 
@@ -322,7 +324,7 @@ Commands are **your outgoing messages** in that group that start with `!`:
 
 ## 8. Prompt to paste into your AI coding agent
 
-For agents that can edit files and run commands (Gemini CLI, Aider, Cline, OpenCode, Claude Code, Copilot agent):
+Simplest: "Read AGENTS.md and set up my P2 agent from start to finish." The short version, if you only want the build:
 
 > Build this repo's agent by following `prompts/`. Read `prompts/00_rules.txt` first and obey it for every file.
 > For N = 1 to 9 (then 10 if I ask): read `prompts/NN_*.txt`, write exactly the file it names in `parts/`, run

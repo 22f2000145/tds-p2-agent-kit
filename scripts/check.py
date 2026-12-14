@@ -1,5 +1,6 @@
 """The doctor: checks your setup and each build stage, and writes the exact prompt to paste into your LLM.
 
+    python scripts/check.py next         # what is the ONE next step? (AI agents: run this whenever unsure)
     python scripts/check.py prompt 1     # print the full prompt for stage 1 (copy it into DeepSeek, Gemini, ...)
     python scripts/check.py 1            # after saving the answer as parts/01_config.py: check stage 1
     python scripts/check.py 2 ... 10     # one stage at a time (each also re-checks the earlier ones)
@@ -499,6 +500,56 @@ def ping() -> bool:
     return good
 
 
+def next_step() -> int:
+    """Look at the repo and print the ONE next thing to do (for an AI agent that lost track, or a human)."""
+    def say_next(phase, text):
+        print(f"NEXT: {phase}\n{text}\n(see AGENTS.md, phase {phase.split()[0]})")
+        return 0
+    for mod, pkg in (("telethon", "telethon"), ("dotenv", "python-dotenv"), ("openai", "openai")):
+        try:
+            __import__(mod)
+        except ImportError:
+            return say_next("1 TOOLS", f"Python package {pkg} missing: create/activate .venv and pip install -r requirements.txt")
+    if not shutil.which("bwrap") and sys.platform.startswith("linux"):
+        return say_next("1 TOOLS", "bubblewrap missing: ask the user to run  sudo apt install -y bubblewrap  (needs their password)")
+    env_path = os.path.join(ROOT, ".env")
+    if not os.path.exists(env_path):
+        return say_next("2 KEYS", "No .env yet: cp .env.example .env, then ask the user to fill in the keys (AGENTS.md phase 2)")
+    rc, out = run([sys.executable, os.path.join("scripts", "check.py"), "setup"], timeout=120)
+    bad = [l for l in out.splitlines() if l.startswith("FAIL") or "\x1b[31mFAIL" in l]
+    if bad:
+        return say_next("2 KEYS", "Setup problems (fix each one; keys are filled in by the USER in .env):\n  "
+                        + "\n  ".join(re.sub(r"\x1b\[[0-9;]*m", "", l) for l in bad))
+    missing = [n for n in range(1, 10) if not os.path.exists(os.path.join(ROOT, "parts", PARTS[n] + ".py"))]
+    if missing:
+        n = missing[0]
+        return say_next("3 BUILD", f"Write parts/{PARTS[n]}.py from prompts/00_rules.txt + the stage-{n} prompt "
+                        f"(python scripts/check.py prompt {n}), then run: python scripts/check.py {n}")
+    rc, out = run([sys.executable, os.path.join("scripts", "check.py"), "9"], timeout=1800)
+    if rc:
+        m = re.findall(r"FIX PROMPT for parts/(\d\d)_", re.sub(r"\x1b\[[0-9;]*m", "", out))
+        n = int(m[-1]) if m else 9
+        return say_next("3 BUILD", f"Stage checks fail in parts/{PARTS[n]}.py: read logs/prompts/fix_{n}.txt, fix that file, "
+                        f"then run: python scripts/check.py {n}")
+    if not os.path.exists(os.path.join(ROOT, "setup.py")):
+        return say_next("3 BUILD", "Write setup.py from the prompt: python scripts/check.py prompt setup")
+    if not os.path.exists(os.path.join(ROOT, "secrets", "tg.session")):
+        return say_next("4 LOGIN", "The USER must press Start in @tdsiitmbot, then run  python setup.py  in their own "
+                        "terminal and type the Telegram code there (never in the chat)")
+    tasks = os.path.join(ROOT, "logs", "tasks")
+    tried = [open(os.path.join(tasks, f), errors="ignore").read().lower() for f in os.listdir(tasks)] if os.path.isdir(tasks) else []
+    if not any("## result" in t and "correct" in t.split("## result")[-1] and "incorrect" not in t.split("## result")[-1] for t in tried):
+        return say_next("5 TEST", "Run python scripts/check.py all and python scripts/check.py 7 --llm, then the live "
+                        "test: start the agent, the user sends /test_agent to @tdsiitmbot, wait for 'Correct', stop it")
+    if not os.path.exists(os.path.join(ROOT, ".server_host")):
+        return say_next("6 DEPLOY", "Put it on a free cloud server: follow prompts/12_deploy.txt")
+    rc, out = run(["bash", os.path.join("scripts", "deploy.sh"), "status"], timeout=60)
+    if rc or not out.lstrip().startswith("active"):
+        return say_next("6 DEPLOY", "The server copy is not running:\n" + out.strip()[-600:]
+                        + "\nFix it with prompts/12_deploy.txt (bash scripts/deploy.sh again is safe)")
+    return say_next("7 DONE", "Everything is done and the agent runs 24/7. Give the user the final report (AGENTS.md phase 7).")
+
+
 def main():
     args = sys.argv[1:]
     if not args or args[0] in ("-h", "--help", "help"):
@@ -520,6 +571,8 @@ def main():
         return 0
     if args[0] == "setup":
         return 0 if setup_check() else 1
+    if args[0] == "next":
+        return next_step()
     if args[0] == "ping":
         return 0 if ping() else 1
     if args[0] == "all":

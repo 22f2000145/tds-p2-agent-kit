@@ -4,19 +4,69 @@ A complete guide, ready-made prompts and a ~250-check test suite for building a 
 that solves IIT Madras *Tools in Data Science* Project 2 questions from `@tdsiitmbot` on your own Telegram account,
 while you sleep.
 
-- **No paid plan needed.** You build it by pasting prompts into any LLM chat (DeepSeek, Nemotron, Gemini, Qwen, Llama,
-  ChatGPT, Claude ...), and the agent itself runs on 2–3 free LLMs (Gemini, OpenRouter, Groq) that take over from each
-  other automatically.
-- **You don't need to read the code.** After each step a checker says PASS, or gives you the exact prompt to paste next.
+- **An AI does the work.** Open this folder in a free AI coding agent and say "set up my P2 agent". It builds,
+  tests and deploys everything by following [`AGENTS.md`](AGENTS.md). You only answer its questions, type your keys
+  and logins where it tells you, and say yes or no.
+- **No paid plan needed.** Free coding agent, free LLMs for the agent itself (Gemini, OpenRouter, Groq, taking over
+  from each other automatically), free cloud server.
 - **Runs 24/7 for free** on Azure for Students (no card), Oracle Cloud, Google Cloud or AWS, with one command.
 - **Safe by design.** It talks only to the bot and your private status group, never leaks your login or keys, and
   asks you (Allow / Block) before anything else.
 
-This repo has **no agent code and no keys**: you build your own `agent.py` with the steps below.
+This repo has **no agent code and no keys**: your AI builds your own `agent.py` from the prompts and checks here.
 
 ---
 
-## The whole journey (about 2–3 hours the first time)
+## Quick start: let an AI do it (recommended)
+
+**1. Install one free AI coding agent** (it needs a terminal; on Windows use **WSL**: Microsoft Store → "Ubuntu").
+
+| Agent | Cost | Install |
+|---|---|---|
+| **Gemini CLI** | Free with a Google account | Install Node.js (https://nodejs.org), then `npm install -g @google/gemini-cli`, run `gemini` and sign in with Google |
+| **Qwen Code** | Free account | Node.js, then `npm install -g @qwen-code/qwen-code`, run `qwen` |
+| **GitHub Copilot** (VS Code, agent mode) | Free tier; free Pro for verified students | VS Code → Extensions → GitHub Copilot → Chat → *Agent* mode |
+| OpenCode / Cline / Aider | Free with a free OpenRouter key | see their websites |
+| Claude Code, Codex | Paid plans | see their websites |
+
+**2. Get this repo and open it in the agent:**
+```bash
+git clone https://github.com/22f2000145/tds-p2-agent-kit.git my-agent
+cd my-agent
+gemini            # or: qwen / claude / codex / opencode ... (Copilot: open the folder in VS Code)
+```
+
+**3. Type this to the agent:**
+> Read AGENTS.md and set up my P2 agent from start to finish. Ask me whenever you need something from me.
+
+That's all. If the session ends or the agent gets confused, open it again in the same folder and say
+**"Read AGENTS.md and continue"**: it runs `python scripts/check.py next` and picks up where it stopped.
+
+### What the AI will ask YOU to do (it tells you exactly how, step by step)
+
+| When | You do | Why the AI can't |
+|---|---|---|
+| Start | Type your computer password for `sudo apt install ...` (only if something is missing) | your password |
+| Keys | Get free keys (Telegram API id/hash at my.telegram.org, Gemini, OpenRouter, Groq) and type them into the `.env` file in your editor | your secrets never go into the chat |
+| Login | Press **Start** in @tdsiitmbot, then run `python setup.py` and type the Telegram code | your Telegram code |
+| Test | Send `!status` in the new "🤖 TDS P2 Agent" group and `/test_agent` to the bot | it's your Telegram |
+| Deploy | Make a free cloud account and click a few boxes (no card needed on Azure for Students) | your account, your card/email |
+| Always | Say yes or no when it asks permission | you're the boss |
+
+**Never paste passwords, codes or keys into the chat.** A good agent following AGENTS.md will never ask for them.
+
+### How long
+
+About 1.5–3 hours the first time, most of it the AI working. Your part is about 30–40 minutes of keys, logins and clicks.
+
+---
+
+## Manual mode (no AI coding agent)
+
+Only if you can't use a coding agent: you copy each prompt into an LLM chat yourself and run the checks.
+The steps below are what the AI does in the quick start.
+
+### The steps
 
 | Step | What you do | Time |
 |---|---|---|
@@ -30,7 +80,7 @@ This repo has **no agent code and no keys**: you build your own `agent.py` with 
 | 8 | Put it online 24/7 for free | 20–30 min |
 | 9 | Daily use, and when P2 is over | - |
 
-### Step 1. Install the tools
+#### Step 1. Install the tools
 
 You need a terminal with Linux tools:
 - **Windows:** install **WSL** (Microsoft Store → "Ubuntu"), open "Ubuntu", and do everything there.
@@ -41,7 +91,7 @@ sudo apt update && sudo apt install -y python3 python3-venv python3-pip git bubb
 # macOS: brew install python git   (bubblewrap is Linux-only: the shell tests skip it; the server has it)
 ```
 
-### Step 2. Make your own PRIVATE copy
+#### Step 2. Make your own PRIVATE copy
 
 Your agent will run as **your** Telegram account, so keep your copy private:
 1. On GitHub: **+** → **Import repository** (or create a new **private** repo), and import this repo's URL.
@@ -53,7 +103,7 @@ Your agent will run as **your** Telegram account, so keep your copy private:
    ```
    (Run `source .venv/bin/activate` again every time you open a new terminal for this project.)
 
-### Step 3. Get your keys (all free)
+#### Step 3. Get your keys (all free)
 
 | Key | Where | How |
 |---|---|---|
@@ -68,7 +118,7 @@ Optional extra LLMs: NVIDIA (build.nvidia.com, Nemotron), DeepSeek API (paid, ch
 
 **Never paste these keys into any chat, AI or human.** They go only into the `.env` file on your machine.
 
-### Step 4. Fill in `.env` and check the setup
+#### Step 4. Fill in `.env` and check the setup
 
 ```bash
 cp .env.example .env
@@ -89,7 +139,7 @@ python scripts/check.py setup      # every line should say PASS (the "session" l
 python scripts/check.py ping       # each LLM answers and can call tools
 ```
 
-### Step 5. Build the agent (paste → save → check, 9 times)
+#### Step 5. Build the agent (paste → save → check, 9 times)
 
 The agent is split into 9 small files so that even a free chat model can write each one in a single answer.
 For each stage **N = 1, 2, … 9**:
@@ -135,7 +185,7 @@ again". If one model keeps failing a stage, paste the fix prompt into another mo
 Have an AI coding agent that edits files itself (Gemini CLI, Claude Code, Copilot agent, Aider, Cline)? Give it the
 prompt in [BUILD.md §8](BUILD.md#8-prompt-to-paste-into-your-ai-coding-agent) and it does Step 5 by itself.
 
-### Step 6. Log in to Telegram (once)
+#### Step 6. Log in to Telegram (once)
 
 1. In the Telegram app, open **@tdsiitmbot** and press **Start**.
 2. On your laptop:
@@ -145,7 +195,7 @@ prompt in [BUILD.md §8](BUILD.md#8-prompt-to-paste-into-your-ai-coding-agent) a
    Type the code Telegram sends you **in this terminal only** (and your 2-step password if you have one).
    It saves your login in `secrets/` (never share or commit that folder).
 
-### Step 7. Test it with the real bot
+#### Step 7. Test it with the real bot
 
 ```bash
 python agent.py
@@ -156,7 +206,7 @@ python agent.py
   **Correct**. The summary appears in your status group.
 - Stop it with **Ctrl+C** before Step 8 (only one copy may run at a time).
 
-### Step 8. Put it online 24/7 (free)
+#### Step 8. Put it online 24/7 (free)
 
 Pick a platform and follow its page (account, which boxes to click, clean-up):
 
@@ -178,7 +228,7 @@ Then send `!status` in your status group.
 Prefer an AI to do it? `python scripts/check.py prompt deploy` → give the text to your AI coding agent. You only
 approve steps and tell it the IP, user name and key path.
 
-### Step 9. Every day, and when P2 is over
+#### Step 9. Every day, and when P2 is over
 
 ```bash
 bash scripts/deploy.sh status    # is it running? last log lines
@@ -245,13 +295,14 @@ or invent a GitHub URL. Every one of those has a test here.
 ## What's inside
 | Path | |
 |---|---|
+| [`AGENTS.md`](AGENTS.md) | The playbook your AI coding agent follows: rules (no secrets in chat, permission first), phases 1–7 from tools to 24/7 deploy. `GEMINI.md`, `CLAUDE.md`, `QWEN.md`, `.github/copilot-instructions.md`, `.clinerules`, `.cursor/` point every agent to it |
 | [`BUILD.md`](BUILD.md) | Architecture, free/paid stack options, the exact interface the tests need, behaviour + security rules, owner commands, a ready prompt for your AI coding agent, 24/7 server setup |
 | [`TESTS.md`](TESTS.md) | Every test file, every scenario (T01–T12, H01–H13 in the real P2 formats, L01–L12), the security audit sections, running them from Telegram (`!hardtest`, `!alltests`), how to add your own |
 | `tests/` | The test suite (fake Telegram + fake bot; live suite for real web/GitHub) |
 | [`deploy/`](deploy/README.md) | Run it 24/7 for free: Azure for Students (no card), Oracle Always Free, Google Cloud e2-micro, AWS Free plan. Plain steps for the account, the server and clean-up |
 | `scripts/deploy.sh`, `scripts/server_setup.sh` | One-command deploy from the laptop, safe to repeat: checks, copies over SSH, installs, starts an always-restarting service, verifies |
 | [`prompts/`](prompts) | `00_rules.txt` + one detailed prompt per part (`01_config` … `10_test_commands`, `11_setup`) and `12_deploy` (for an AI coding agent that deploys it): every name, message text and rule spelled out, so free models get it right |
-| `scripts/check.py` | The doctor: `setup`, `prompt N`, `N` (check a stage), `all`, `ping` (test each LLM), `7 --llm`; writes a fix prompt on failure |
+| `scripts/check.py` | The doctor: `next` (the one next step: how the AI finds where it is), `setup`, `prompt N`, `N` (check a stage), `all`, `ping` (test each LLM), `7 --llm`; writes a fix prompt on failure |
 | `scripts/assemble.py` | Joins `parts/*.py` into one `agent.py` (check.py runs it for you) |
 | `kit/llm.py` | Runtime LLM layer: `LLM_CHAIN` fallback across Gemini, OpenRouter, Groq, NVIDIA, DeepSeek, Ollama, Anthropic, OpenAI or any OpenAI-compatible server; tool loop; sandboxed basic tools |
 | `kit/compat.py` | For non-Claude builds: SDK-compatible `tool()` decorator, `ok()`, OpenAI-style tool schemas, bubblewrap sandbox runner |
