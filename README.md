@@ -1,18 +1,203 @@
-# TDS Project 2 agent kit: build guide + test suite
+# TDS Project 2 agent kit: build your own P2 agent with any LLM, free
 
-A spec and a ~200-check test suite for building a **safe, always-on Telegram agent** that solves
-IIT Madras *Tools in Data Science* Project 2 tasks from `@tdsiitmbot` on your own account,
-using **any** AI: Claude, Gemini (free), OpenRouter free models, Groq or a local Ollama model.
+A complete guide, ready-made prompts and a ~250-check test suite for building a **safe, always-on Telegram agent**
+that solves IIT Madras *Tools in Data Science* Project 2 questions from `@tdsiitmbot` on your own Telegram account,
+while you sleep.
 
-This repo contains **no agent code and no keys**. You build `agent.py` with any LLM, free or paid (DeepSeek,
-Nemotron, Gemini, Qwen, Llama, Claude, ChatGPT ...): paste the ready prompts in [`prompts/`](prompts) one at a time, save
-each answer, and run `python scripts/check.py N`. It says PASS, or prints the exact fix prompt to paste next.
-You only check. The agent itself can run on 2–3 **free** LLMs (Gemini, OpenRouter, Groq: no paid plan needed), with the same
-work tools as a Claude build (shell, files, web fetch, web search), and switches to the next LLM by itself when one fails.
+- **No paid plan needed.** You build it by pasting prompts into any LLM chat (DeepSeek, Nemotron, Gemini, Qwen, Llama,
+  ChatGPT, Claude ...), and the agent itself runs on 2–3 free LLMs (Gemini, OpenRouter, Groq) that take over from each
+  other automatically.
+- **You don't need to read the code.** After each step a checker says PASS, or gives you the exact prompt to paste next.
+- **Runs 24/7 for free** on Azure for Students (no card), Oracle Cloud, Google Cloud or AWS, with one command.
+- **Safe by design.** It talks only to the bot and your private status group, never leaks your login or keys, and
+  asks you (Allow / Block) before anything else.
+
+This repo has **no agent code and no keys**: you build your own `agent.py` with the steps below.
+
+---
+
+## The whole journey (about 2–3 hours the first time)
+
+| Step | What you do | Time |
+|---|---|---|
+| 1 | Install the tools on your laptop | 10 min |
+| 2 | Make your own private copy of this repo | 5 min |
+| 3 | Get your keys: Telegram API + 2–3 free LLM keys | 20 min |
+| 4 | Fill in `.env` and run the setup check | 5 min |
+| 5 | Build the agent: 9 prompts, paste → save → check | 60–90 min |
+| 6 | Log in to Telegram once | 5 min |
+| 7 | Test it on your laptop with the real bot | 10 min |
+| 8 | Put it online 24/7 for free | 20–30 min |
+| 9 | Daily use, and when P2 is over | - |
+
+### Step 1. Install the tools
+
+You need a terminal with Linux tools:
+- **Windows:** install **WSL** (Microsoft Store → "Ubuntu"), open "Ubuntu", and do everything there.
+- **macOS / Linux:** your normal terminal.
+
+```bash
+sudo apt update && sudo apt install -y python3 python3-venv python3-pip git bubblewrap   # Ubuntu / WSL
+# macOS: brew install python git   (bubblewrap is Linux-only: the shell tests skip it; the server has it)
+```
+
+### Step 2. Make your own PRIVATE copy
+
+Your agent will run as **your** Telegram account, so keep your copy private:
+1. On GitHub: **+** → **Import repository** (or create a new **private** repo), and import this repo's URL.
+2. Clone your private copy:
+   ```bash
+   git clone https://github.com/<your-username>/<your-private-repo>.git my-agent && cd my-agent
+   python3 -m venv .venv && source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
+   (Run `source .venv/bin/activate` again every time you open a new terminal for this project.)
+
+### Step 3. Get your keys (all free)
+
+| Key | Where | How |
+|---|---|---|
+| **Telegram API id + hash** | https://my.telegram.org | Log in with your phone number (the code arrives in the Telegram app) → **API development tools** → fill in any app name (e.g. `p2agent`) and short name → **Create**. Copy **api_id** (a number) and **api_hash** (32 letters/digits). |
+| **Gemini** (main LLM) | https://aistudio.google.com | Sign in with Google → **Get API key** → **Create API key**. |
+| **OpenRouter** (backup 1) | https://openrouter.ai | Sign in → **Keys** → **Create key**. Free models (DeepSeek, Qwen, Nemotron, Llama) cost nothing. |
+| **Groq** (backup 2) | https://console.groq.com | Sign in → **API Keys** → **Create API key**. |
+| GitHub token (optional) | github.com → Settings → Developer settings → **Tokens (classic)** | Only if P2 asks for GitHub work. Scopes: `repo`, `workflow`, `gist`. The agent asks you before every change. |
+
+Optional extra LLMs: NVIDIA (build.nvidia.com, Nemotron), DeepSeek API (paid, cheap), Ollama (local), Claude
+(subscription token via `claude setup-token`). Details: [BUILD.md §2–3](BUILD.md#2-pick-your-stack-paid-or-free).
+
+**Never paste these keys into any chat, AI or human.** They go only into the `.env` file on your machine.
+
+### Step 4. Fill in `.env` and check the setup
+
+```bash
+cp .env.example .env
+nano .env            # or open it in any editor
+```
+Fill in at least:
+```
+TG_API_ID=1234567
+TG_API_HASH=0123456789abcdef0123456789abcdef
+LLM_CHAIN=gemini,openrouter,groq
+GEMINI_API_KEY=...
+OPENROUTER_API_KEY=...
+GROQ_API_KEY=...
+```
+Then:
+```bash
+python scripts/check.py setup      # every line should say PASS (the "session" line may say WARN until Step 6)
+python scripts/check.py ping       # each LLM answers and can call tools
+```
+
+### Step 5. Build the agent (paste → save → check, 9 times)
+
+The agent is split into 9 small files so that even a free chat model can write each one in a single answer.
+For each stage **N = 1, 2, … 9**:
+
+1. Print the prompt:
+   ```bash
+   python scripts/check.py prompt N
+   ```
+   (It is also saved in `logs/prompts/prompt_N.txt`.)
+2. Open a **new chat** in your LLM (DeepSeek, Gemini, ChatGPT ...) and paste the **whole** prompt.
+3. Copy only the Python code from the answer (without the ```` ``` ```` lines) and save it as the file the prompt
+   names, e.g. `parts/01_config.py` (create the `parts/` folder the first time: `mkdir -p parts`).
+4. Check it:
+   ```bash
+   python scripts/check.py N
+   ```
+   - **All PASS** → go to stage N+1.
+   - **FAIL** → it prints a **fix prompt** (also saved in `logs/prompts/fix_N.txt`). Paste that into the same chat,
+     save the new answer over the same file, and run the check again. 1–3 rounds are normal for free models.
+
+| Stage | File | What it is |
+|---|---|---|
+| 1 | `parts/01_config.py` | settings, secrets list, Telegram client |
+| 2 | `parts/02_guard.py` | the safety guard for every file/shell action |
+| 3 | `parts/03_approvals.py` | asking you Allow / Block in the status group |
+| 4 | `parts/04_telegram_tools.py` | talking to the bot (send, click, wait, read) |
+| 5 | `parts/05_github.py` | GitHub actions, each one asked first |
+| 6 | `parts/06_catchup.py` | never missing a question during a restart |
+| 7 | `parts/07_tasks.py` | the brain: system prompt, LLM with fallback, task runner |
+| 8 | `parts/08_owner.py` | your `!commands` in Telegram |
+| 9 | `parts/09_main.py` | startup |
+| 10 (optional) | `parts/10_test_commands.py` | run the tests from Telegram (`!selftest`) |
+
+Then:
+```bash
+python scripts/check.py prompt setup     # save the answer as setup.py
+python scripts/check.py all              # every offline test: should all PASS
+python scripts/check.py 7 --llm          # 3 practice tasks with your real LLMs against a fake bot
+```
+
+Tips: paste the whole prompt, rules included. If an answer is cut off, say "continue, give the complete file
+again". If one model keeps failing a stage, paste the fix prompt into another model.
+Have an AI coding agent that edits files itself (Gemini CLI, Claude Code, Copilot agent, Aider, Cline)? Give it the
+prompt in [BUILD.md §8](BUILD.md#8-prompt-to-paste-into-your-ai-coding-agent) and it does Step 5 by itself.
+
+### Step 6. Log in to Telegram (once)
+
+1. In the Telegram app, open **@tdsiitmbot** and press **Start**.
+2. On your laptop:
+   ```bash
+   python setup.py
+   ```
+   Type the code Telegram sends you **in this terminal only** (and your 2-step password if you have one).
+   It saves your login in `secrets/` (never share or commit that folder).
+
+### Step 7. Test it with the real bot
+
+```bash
+python agent.py
+```
+- A private group **"🤖 TDS P2 Agent"** appears in your Telegram: that is where the agent reports and where you give
+  commands. Send `!status` there: it answers "🤖 alive …".
+- Send `/test_agent` to @tdsiitmbot yourself (a practice task, 0 marks). The agent solves it and the bot should say
+  **Correct**. The summary appears in your status group.
+- Stop it with **Ctrl+C** before Step 8 (only one copy may run at a time).
+
+### Step 8. Put it online 24/7 (free)
+
+Pick a platform and follow its page (account, which boxes to click, clean-up):
+
+| Platform | Card? | Page |
+|---|---|---|
+| **Azure for Students** | **No**, college email | [deploy/azure-students.md](deploy/azure-students.md) |
+| **Oracle Cloud Always Free** | Yes, only to verify | [deploy/oracle.md](deploy/oracle.md) |
+| **Google Cloud e2-micro** | Yes, only to verify | [deploy/google-cloud.md](deploy/google-cloud.md) |
+| **AWS Free plan** (~6 months) | Yes, only to verify | [deploy/aws.md](deploy/aws.md) |
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/tg-agent -N "" -C tgagent     # once: paste ~/.ssh/tg-agent.pub into the cloud page
+bash scripts/deploy.sh USER@PUBLIC-IP ~/.ssh/tg-agent           # USER: ubuntu / azureuser / tgagent (see the page)
+```
+It checks everything, installs, starts the agent as a service that restarts by itself and after reboots, and ends
+with **DONE** (or a FAIL line that says what to do: table in [deploy/README.md](deploy/README.md#if-something-fails)).
+Then send `!status` in your status group.
+
+Prefer an AI to do it? `python scripts/check.py prompt deploy` → give the text to your AI coding agent. You only
+approve steps and tell it the IP, user name and key path.
+
+### Step 9. Every day, and when P2 is over
+
+```bash
+bash scripts/deploy.sh status    # is it running? last log lines
+bash scripts/deploy.sh trail     # everything it did, one line per action
+bash scripts/deploy.sh update    # you changed the code: copy it and restart
+```
+In Telegram (your status group): `!status` · `!trail` · `!pause` · `!resume` · `!stop` · `!allow N` / `!block N` · `!help`.
+When it asks 🔐 *Permission* or *Question*, tap the poll or reply `allow` / `block` (no answer in 10 min = blocked).
+
+**Never run `python agent.py` on your laptop while the server copy runs.**
+
+When P2 is over: delete the cloud server and its disk (section D of your platform page), revoke the GitHub token and
+the LLM keys, and in Telegram → Settings → Devices, end the agent's session.
+
+---
 
 ## How it works (simple)
 
-The agent runs on a small always-on server (for example an AWS free-tier machine), so it keeps working when your laptop or phone is off.
+The agent runs on a small always-on cloud server (free: see Step 8), so it keeps working when your laptop or phone is off.
 
 1. **Waiting.** When there is no question, the agent just stays logged in to Telegram as you, on one open connection.
    It does not check every minute and it does not refresh. Waiting uses almost no CPU and no LLM usage.
@@ -41,22 +226,21 @@ The agent runs on a small always-on server (for example an AWS free-tier machine
 You can check it at any time: send `!status` in the status group.
 Run only **one** copy at a time (one Telegram login), so don't start it on your laptop while the server copy is running.
 
+## Problems?
+
+| Problem | Fix |
+|---|---|
+| `check.py N` keeps failing | Paste the fix prompt into a different LLM; make sure you saved only the code |
+| `check.py setup`: TG_API_HASH wrong | It must be the 32-character api_hash from my.telegram.org |
+| `ping`: an LLM FAILs | Check that key in `.env`; the others still work (fallback). Set `<NAME>_MODEL` if auto picks a weak model |
+| The bot gets no answer | `!status` (paused?), `bash scripts/deploy.sh trail`, or `logs/run.out` |
+| Deploy fails | The FAIL line says why: table in [deploy/README.md](deploy/README.md#if-something-fails) |
+| `database is locked` | Two copies are running: stop the laptop one |
+
 ## Why the tests matter
 The agent runs as **your Telegram account** while you sleep. A careless build can:
 reply to strangers, post in your groups, leak your login session or API keys, trust a poisoned web page,
 or invent a GitHub URL. Every one of those has a test here.
-
-## Quick start
-```bash
-git clone https://github.com/<you>/<this-repo> my-agent && cd my-agent
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env                     # TG_API_ID/HASH, LLM_CHAIN=gemini,openrouter,groq + keys; never commit .env
-python scripts/check.py setup            # fix what it marks FAIL
-python scripts/check.py prompt 1         # paste into your LLM, save the answer as parts/01_config.py
-python scripts/check.py 1                # PASS -> prompt 2 ... ; FAIL -> paste the fix prompt it gives you
-```
-Full walkthrough: [`BUILD.md` §0](BUILD.md#0-quick-path-paste-save-check). Then put it online for free: [`deploy/`](deploy/README.md).
 
 ## What's inside
 | Path | |
