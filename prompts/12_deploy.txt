@@ -70,15 +70,18 @@ STEPS (in this order; never skip one)
       student: "Open @tdsiitmbot and send /test_agent" (a practice task, 0 marks). The SERVER copy solves it; it must
       end with "LIVE TEST OK" (the bot said Correct). FAIL → read the lines it prints (and
       `bash scripts/deploy.sh trail`), fix, and run it again.
-      Optional, if parts/10_test_commands.py was built: the student sends `!selftest` in the status group; the
-      agent runs its test suites on the server and posts the results there.
+      Then ALL the tests through Telegram: ask the student to send `!alltests` in the status group. The SERVER
+      copy runs /test_agent + the live suite + 12 scenarios + 17 hard scenarios (simulated bot, nothing sent to
+      anyone; 20–40 min; it asks the student a few real Allow/Block questions on purpose: they should answer as the
+      question says). It posts ✅/❌ per test and a total. Ask the student for the total line; any ❌ → read
+      `ssh -i "$(cat .server_key)" USER@IP 'tail -60 tg-agent/logs/test-trail.log'`, fix, run again.
    d) Reboot test (with permission): `ssh -i "$(cat .server_key)" USER@IP 'sudo systemctl reboot'`, wait 90
       seconds, then `python scripts/check.py postdeploy` → POST-DEPLOY OK again. (If the IP changed: cloud console
       → new IP → `bash scripts/deploy.sh NEWUSER@NEWIP "KEYFILE"`.)
    e) Crash test: `ssh -i "$(cat .server_key)" USER@IP 'sudo systemctl kill -s KILL tg-agent'`, wait 20 seconds,
       `python scripts/check.py postdeploy` → POST-DEPLOY OK again.
 8. Final report to the student, short and plain:
-   - that all checks passed: PRE-DEPLOY OK, POST-DEPLOY OK, LIVE TEST OK (the bot said Correct), reboot and crash;
+   - that all checks passed: PRE-DEPLOY OK, POST-DEPLOY OK, LIVE TEST OK (the bot said Correct), !alltests totals, reboot and crash;
    - platform, IP, user, where the key is now (~/.ssh/tg-agent-server.*, never its contents), and that
      .server_host/.server_key remember them; tell them to keep the downloaded key file too (a backup);
    - the commands: `bash scripts/deploy.sh status | trail | logs | update | restart`, and the health check

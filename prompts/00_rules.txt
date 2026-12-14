@@ -9,7 +9,7 @@ THE PROJECT
   secrets, and ask the owner (Allow/Block poll) before touching anything else.
 - The program is ONE Python module, agent.py, built by joining part files in order:
   parts/01_config.py, 02_guard.py, 03_approvals.py, 04_telegram_tools.py, 05_github.py, 06_catchup.py,
-  07_tasks.py, 08_owner.py, 09_main.py (and optional 10_test_commands.py).
+  07_tasks.py, 08_owner.py, 09_main.py, 10_test_commands.py.
   Joined, they share one global namespace, so a later part can use any name an earlier part defined, and a function
   may call a function from a LATER part (it is looked up when the function runs, not when it is defined).
 

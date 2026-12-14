@@ -857,15 +857,15 @@ def next_step() -> int:
     if bad:
         return say_next("2 KEYS", "Setup problems (keys: run python scripts/keys.py again so the USER can fix them on the page):\n  "
                         + "\n  ".join(re.sub(r"\x1b\[[0-9;]*m", "", l) for l in bad))
-    missing = [n for n in range(1, 10) if not os.path.exists(os.path.join(ROOT, "parts", PARTS[n] + ".py"))]
+    missing = [n for n in range(1, 11) if not os.path.exists(os.path.join(ROOT, "parts", PARTS[n] + ".py"))]
     if missing:
         n = missing[0]
         return say_next("3 BUILD", f"Write parts/{PARTS[n]}.py from prompts/00_rules.txt + the stage-{n} prompt "
                         f"(python scripts/check.py prompt {n}), then run: python scripts/check.py {n}")
-    rc, out = run([sys.executable, os.path.join("scripts", "check.py"), "9"], timeout=1800)
+    rc, out = run([sys.executable, os.path.join("scripts", "check.py"), "10"], timeout=1800)
     if rc:
         m = re.findall(r"FIX PROMPT for parts/(\d\d)_", re.sub(r"\x1b\[[0-9;]*m", "", out))
-        n = int(m[-1]) if m else 9
+        n = int(m[-1]) if m else 10
         return say_next("3 BUILD", f"Stage checks fail in parts/{PARTS[n]}.py: read logs/prompts/fix_{n}.txt, fix that file, "
                         f"then run: python scripts/check.py {n}")
     if not os.path.exists(os.path.join(ROOT, "setup.py")):

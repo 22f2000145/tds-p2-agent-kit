@@ -50,7 +50,7 @@ That's all. If the session ends or the agent gets confused, open it again in the
 | Keys + login | A **pop-up page opens in your browser**: get the free keys (each box has a "Where do I get this?" link), paste them in, press **Save & test** (✅/❌ per key), then log in to Telegram on the same page (phone → code from the Telegram app) and press **Done** | your keys and code never go into the chat; the AI only sees ✅/❌ |
 | Test on the laptop | When the AI says "NOW, in Telegram": send `!status` in the new "🤖 TDS P2 Agent" group and `/test_agent` to @tdsiitmbot. The AI waits for the bot's **Correct** | it's your Telegram |
 | Deploy | Make a free cloud account, click a few boxes (no card needed on Azure for Students), tell the AI the server IP and where the key file downloaded | your account, your card/email |
-| Test on the server | Same again: `!status` and `/test_agent`. Now the **cloud** copy answers. The AI waits for **Correct** | it's your Telegram |
+| Test on the server | Same again: `!status` and `/test_agent`. Now the **cloud** copy answers. The AI waits for **Correct**. Then send `!alltests`: every test runs on the cloud and posts ✅/❌ | it's your Telegram |
 | Always | Say yes or no when it asks permission | you're the boss |
 
 **Never paste passwords, codes or keys into the chat.** A good agent following AGENTS.md will never ask for them:
@@ -63,6 +63,7 @@ it opens the pop-up page instead (`python scripts/keys.py`, only on your compute
 | Before the cloud | `python scripts/check.py predeploy` → **PRE-DEPLOY OK** | keys work, Telegram login works, LLMs answer, all offline tests pass, the laptop copy is stopped |
 | After the cloud | `python scripts/check.py postdeploy` → **POST-DEPLOY OK** | on the server: running, survives reboot and crash, logged in, keys locked, LLMs answer from there, only port 22 open |
 | Through Telegram | `python scripts/check.py livetest` + you send `/test_agent` → **LIVE TEST OK** | the cloud copy really solves a bot task and the bot says Correct |
+| All tests through Telegram | you send `!alltests` in your status group | the cloud copy runs every test (real `/test_agent`, live suite, 12 scenarios, 17 hard ones) and posts ✅/❌ for each |
 
 The deploy command runs the first two by itself. You can run any of them again later.
 
@@ -85,7 +86,7 @@ The steps below are what the AI does in the quick start.
 | 2 | Make your own private copy of this repo | 5 min |
 | 3 | Get your keys: Telegram API + 2–3 free LLM keys | 20 min |
 | 4 | Type your keys and log in to Telegram on the pop-up page | 10 min |
-| 5 | Build the agent: 9 prompts, paste → save → check | 60–90 min |
+| 5 | Build the agent: 10 prompts, paste → save → check | 60–90 min |
 | 6 | Test it through Telegram on your laptop | 10 min |
 | 7 | Check, put it online 24/7 for free, check again, test through Telegram | 30–40 min |
 | 8 | Daily use, and when P2 is over | - |
@@ -144,10 +145,10 @@ python scripts/check.py setup      # every line should say PASS
 python scripts/check.py ping       # each LLM answers and can call tools
 ```
 
-#### Step 5. Build the agent (paste → save → check, 9 times)
+#### Step 5. Build the agent (paste → save → check, 10 times)
 
 The agent is split into 9 small files so that even a free chat model can write each one in a single answer.
-For each stage **N = 1, 2, … 9**:
+For each stage **N = 1, 2, … 10**:
 
 1. Print the prompt:
    ```bash
@@ -176,7 +177,7 @@ For each stage **N = 1, 2, … 9**:
 | 7 | `parts/07_tasks.py` | the brain: system prompt, LLM with fallback, task runner |
 | 8 | `parts/08_owner.py` | your `!commands` in Telegram |
 | 9 | `parts/09_main.py` | startup |
-| 10 (optional) | `parts/10_test_commands.py` | run the tests from Telegram (`!selftest`) |
+| 10 | `parts/10_test_commands.py` | run all the tests from Telegram (`!selftest`, `!alltests` …) |
 
 Then:
 ```bash
@@ -235,6 +236,7 @@ Then test the **cloud** copy through Telegram: send `!status` in your status gro
 ```bash
 python scripts/check.py livetest       # when it says NOW: send /test_agent to @tdsiitmbot -> LIVE TEST OK
 ```
+Finally send `!alltests` in your status group: the cloud copy runs every test and posts ✅/❌ for each (20–40 min).
 
 Prefer an AI to do it? `python scripts/check.py prompt deploy` → give the text to your AI coding agent. You only
 approve steps and tell it the server IP and where the key file downloaded.
@@ -250,6 +252,7 @@ python scripts/check.py livetest     # real test through Telegram, any time (+ s
 ```
 Changed a key? `python scripts/keys.py`, then `bash scripts/deploy.sh` again (`update` copies code only).
 In Telegram (your status group): `!status` · `!trail` · `!pause` · `!resume` · `!stop` · `!allow N` / `!block N` · `!help`.
+Tests from Telegram, any time: `!selftest` (real `/test_agent` + live checks) · `!alltests` (everything) · `!permtest` · `!hardtest` · `!scenariotest` · `!testtrail` (their steps).
 When it asks 🔐 *Permission* or *Question*, tap the poll or reply `allow` / `block` (no answer in 10 min = blocked).
 
 **Never run `python agent.py` on your laptop while the server copy runs.**

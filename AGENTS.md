@@ -80,14 +80,14 @@ editor, and logs in with `python setup.py` (written in phase 3) in their own ter
 ## Phase 3: build the agent (you, 30–90 min)
 
 The agent is one module, `agent.py`, joined from 9 part files by `scripts/assemble.py` (check.py runs it).
-For **N = 1 … 9**, in order:
+For **N = 1 … 10**, in order:
 1. Read `prompts/00_rules.txt` and the stage-N prompt (`python scripts/check.py prompt N` prints both).
    They specify every name, argument, message text and rule. Follow them **exactly**.
-2. Write the file it names (`parts/01_config.py`, `parts/02_guard.py`, … `parts/09_main.py`). Complete code only.
+2. Write the file it names (`parts/01_config.py`, `parts/02_guard.py`, … `parts/10_test_commands.py`). Complete code only.
 3. `python scripts/check.py N`. All PASS → next N. FAIL → read the printed failures (also in
    `logs/prompts/fix_N.txt`, which names the part to fix), fix that part, run the check again.
 Then: `python scripts/check.py prompt setup` → write `setup.py` → `python scripts/check.py all` must PASS.
-Optional part 10 (`!selftest` from Telegram): only if the user wants it.
+Part 10 is required: it gives the owner the Telegram test commands (`!selftest`, `!alltests` …) used in phases 5 and 6.
 
 ## Phase 4: Telegram login check (1 min)
 
@@ -105,6 +105,9 @@ on the page (section 4). Never ask for the code in the chat.
    Ask the user to find the new Telegram group "🤖 TDS P2 Agent" and send `!status` there (reply "🤖 alive …").
    Then run `python scripts/check.py livetest --laptop` (waits up to 8 min: long timeout or background). When it
    prints "NOW, in Telegram", tell the user to send `/test_agent` to @tdsiitmbot. It must end with **LIVE TEST OK**.
+   Then the full test suite through Telegram: ask the user to send `!alltests` in the status group (about 20–40 min;
+   simulated bot, nothing is sent to anyone; it asks the user a few real Allow/Block questions on purpose). It posts
+   ✅/❌ per test and a total. Ask the user for the total line (or read `logs/test-trail.log`). Fix any ❌.
    Then stop the laptop agent: `pkill -f "agent.py"` and confirm nothing runs.
    If it failed, read `logs/tasks/<latest>.md`, fix, and test again.
 
@@ -124,14 +127,17 @@ Follow `prompts/12_deploy.txt` exactly (`python scripts/check.py prompt deploy`)
 6. `!status` in the Telegram status group → "🤖 alive".
 7. **Test through Telegram:** `python scripts/check.py livetest` → the user sends `/test_agent` to @tdsiitmbot →
    the server copy solves it → **LIVE TEST OK**.
-8. Reboot test and crash test (prompt step 7d/7e), each followed by `python scripts/check.py postdeploy` → OK.
+8. **All tests through Telegram, on the server:** the user sends `!alltests` in the status group → all ✅
+   (the user tells you the total line).
+9. Reboot test and crash test (prompt step 7d/7e), each followed by `python scripts/check.py postdeploy` → OK.
 
 ## Phase 7: hand over (2 min)
 
 Tell the user, in plain words:
 - the agent runs 24/7 on <platform> at <IP>; it restarts by itself and after reboots; all checks passed
-  (PRE-DEPLOY OK, POST-DEPLOY OK, LIVE TEST OK through Telegram, reboot, crash);
-- in Telegram, status group: `!status`, `!trail`, `!pause`, `!resume`, `!stop`; answer 🔐 requests by tapping the
+  (PRE-DEPLOY OK, POST-DEPLOY OK, LIVE TEST OK and !alltests through Telegram, reboot, crash);
+- in Telegram, status group: `!status`, `!trail`, `!pause`, `!resume`, `!stop`; tests any time: `!selftest`,
+  `!alltests`, `!permtest`, `!hardtest`, `!scenariotest`, `!testtrail`; answer 🔐 requests by tapping the
   poll or replying `allow` / `block` (no answer in 10 min = blocked);
 - from the laptop: `bash scripts/deploy.sh status | trail | logs | update`; health check any time:
   `python scripts/check.py postdeploy`; real test any time: `python scripts/check.py livetest` (+ `/test_agent`);

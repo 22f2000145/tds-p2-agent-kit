@@ -34,7 +34,7 @@ cp .env.example .env                               # fill in TG_API_ID, TG_API_H
 python scripts/check.py setup                      # fix anything it marks FAIL
 ```
 
-Then for each stage N = 1, 2, … 9 (and the optional 10):
+Then for each stage N = 1, 2, … 10:
 
 1. `python scripts/check.py prompt N` prints the full prompt (also saved in `logs/prompts/prompt_N.txt`).
 2. Paste it **whole** into your LLM. Use a fresh chat for each stage if your model forgets things.
@@ -327,7 +327,7 @@ Commands are **your outgoing messages** in that group that start with `!`:
 Simplest: "Read AGENTS.md and set up my P2 agent from start to finish." The short version, if you only want the build:
 
 > Build this repo's agent by following `prompts/`. Read `prompts/00_rules.txt` first and obey it for every file.
-> For N = 1 to 9 (then 10 if I ask): read `prompts/NN_*.txt`, write exactly the file it names in `parts/`, run
+> For N = 1 to 10: read `prompts/NN_*.txt`, write exactly the file it names in `parts/`, run
 > `python scripts/check.py N`, and fix that part until every line says PASS. If a check fails, read
 > `logs/prompts/fix_N.txt` for the exact failures. Then write `setup.py` from `prompts/11_setup.txt` and run
 > `python scripts/check.py all`. Never edit `tests/`, `kit/` or `scripts/`, never weaken a check, never read or print
@@ -368,5 +368,5 @@ After that: `bash scripts/deploy.sh status | trail | logs | update | restart` (o
 5. `python scripts/check.py all`, `python scripts/check.py ping`, `python scripts/check.py 7 --llm`.
    Optional: `tests/hard_scenarios.py` (H01–H17) and `--repeat 3`, because LLMs are random.
 6. Run `python agent.py` on your laptop and send `/test_agent` to the bot. It should answer **Correct**.
-7. Put it on a free cloud server (§9, `deploy/`), then send `!status` (and `!selftest` if you built part 10) in the status group.
+7. Put it on a free cloud server (§9, `deploy/`), then send `!status`, run `python scripts/check.py livetest` (+ `/test_agent`), and send `!alltests` in the status group.
 8. Watch `!trail` the first night.

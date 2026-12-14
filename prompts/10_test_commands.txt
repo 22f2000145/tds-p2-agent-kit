@@ -1,4 +1,4 @@
-YOUR TASK (OPTIONAL): write parts/10_test_commands.py  (run the test suites from Telegram: !selftest,
+YOUR TASK: write parts/10_test_commands.py  (run the test suites from Telegram: !selftest,
 !hardtest, !scenariotest, !alltests, !permtest, !testtrail)
 
 Already defined (use, do not redefine): asyncio, dt, json, os, re, sys, log, trail, ROOT, LOGS, client,
