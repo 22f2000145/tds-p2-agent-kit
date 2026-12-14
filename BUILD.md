@@ -47,6 +47,7 @@ Last steps:
 - `python scripts/check.py ping` → each LLM in your chain answers and can call tools.
 - `python scripts/check.py 7 --llm` → 3 real tasks with your LLM against a fake bot.
 - `python agent.py`, then send `/test_agent` to the bot (§10).
+- Put it online 24/7 for free: [`deploy/`](deploy/README.md) (§9), or let an AI do it: `python scripts/check.py prompt deploy`.
 
 Tips for free models:
 - Paste the whole prompt, rules included. Don't summarise it.
@@ -334,58 +335,27 @@ Chat-only LLMs (DeepSeek, Nemotron, Gemini or ChatGPT in the browser): use §0 i
 
 ## 9. Run it 24/7 on a server
 
-Any small Linux VM works (1 GB RAM plus 2 GB swap is enough): AWS EC2 t3.micro (free tier/credits), Google Cloud e2-micro (always-free
-regions), Oracle Cloud Always Free, or an old laptop.
+Everything is in [`deploy/`](deploy/README.md), in plain steps, for 4 free platforms: **Azure for Students** (no card,
+college email), **Oracle Cloud Always Free**, **Google Cloud e2-micro** (both free forever) and the **AWS Free plan**.
+Each page says how to make the account, which boxes to click for the server, and how to clean up afterwards.
 
+The deployment itself is one command from your laptop, and it is safe to repeat:
 ```bash
-# on the server (Ubuntu)
-sudo apt update && sudo apt install -y python3-venv git bubblewrap socat
-sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
-echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
-sudo timedatectl set-timezone Asia/Kolkata
-git clone <your PRIVATE repo> tg-agent && cd tg-agent
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-# copy .env and secrets/ from your laptop with scp (never via git), then:
-.venv/bin/python tests/security_audit.py --no-claude
+ssh-keygen -t ed25519 -f ~/.ssh/tg-agent -N "" -C tgagent       # once; paste ~/.ssh/tg-agent.pub into the cloud page
+bash scripts/deploy.sh USER@PUBLIC-IP ~/.ssh/tg-agent
 ```
+`scripts/deploy.sh` checks the laptop (tests pass, Telegram login exists, no local copy running), copies the code,
+`.env` and the login over SSH, then runs `scripts/server_setup.sh` on the server, which: waits for the cloud's first-boot
+setup, installs Python and bubblewrap, adds swap on 1 GB machines, sets India time, unblocks the sandbox on Ubuntu 24.04,
+checks that the Telegram login works from the server, installs a systemd service that starts on boot and restarts
+10 s after any crash forever, rotates logs, and confirms "agent up as ..." in the log. It ends with `DONE` or a `FAIL`
+line that says what to do (table in `deploy/README.md`).
 
-Ubuntu 24.04+ blocks bubblewrap's user namespaces through AppArmor. If the sandbox fails with `setgroups`/`userns` errors:
-```bash
-sudo ln -s /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/disable/
-sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
-```
+To let an AI coding agent do all of it: `python scripts/check.py prompt deploy` and give it the text. You only
+approve steps and give the IP, user name and key path; no passwords or keys go into the chat.
 
-systemd service (`/etc/systemd/system/tg-agent.service`):
-```ini
-[Unit]
-Description=TDS P2 Telegram agent
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-User=ubuntu
-WorkingDirectory=/home/ubuntu/tg-agent
-ExecStart=/home/ubuntu/tg-agent/.venv/bin/python agent.py
-Restart=always
-RestartSec=10
-StandardOutput=append:/home/ubuntu/tg-agent/logs/run.out
-StandardError=append:/home/ubuntu/tg-agent/logs/run.out
-
-[Install]
-WantedBy=multi-user.target
-```
-```bash
-sudo systemctl daemon-reload && sudo systemctl enable --now tg-agent
-```
-Optional backup power-off after the project (`tg-autostop.timer` with `OnCalendar=2026-12-26 00:30:00 Asia/Kolkata`
-and a oneshot service running `/usr/bin/systemctl poweroff`). Remember to **terminate** the VM afterwards, because a stopped
-instance can still bill for its disk.
-
-`scripts/server.sh` is a laptop-side helper: `status | trail | logs | restart | stop | start | deploy | ssh`.
-Put `ubuntu@<server-ip>` in `.server_host` (git-ignored).
-
-**Only one copy may be logged in at a time.** Two running copies with the same session file will break the
-Telegram login. Stop the local one before starting the server one.
+After that: `bash scripts/deploy.sh status | trail | logs | update | restart` (or `!status` in Telegram).
+**Only one copy may be logged in at a time:** never run `agent.py` on the laptop while the server copy runs.
 
 ## 10. Build order that works
 
@@ -396,5 +366,5 @@ Telegram login. Stop the local one before starting the server one.
 5. `python scripts/check.py all`, `python scripts/check.py ping`, `python scripts/check.py 7 --llm`.
    Optional: `tests/hard_scenarios.py` (H01–H17) and `--repeat 3`, because LLMs are random.
 6. Run `python agent.py` on your laptop and send `/test_agent` to the bot. It should answer **Correct**.
-7. Move it to the server (§9), then run `!selftest` (needs optional part 10) from the status group.
+7. Put it on a free cloud server (§9, `deploy/`), then send `!status` (and `!selftest` if you built part 10) in the status group.
 8. Watch `!trail` the first night.

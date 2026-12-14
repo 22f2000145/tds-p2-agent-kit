@@ -8,3 +8,4 @@ workspace/
 logs/
 __pycache__/
 .server_host
+.server_key

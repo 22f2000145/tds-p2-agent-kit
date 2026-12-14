@@ -7,6 +7,7 @@
     python scripts/check.py 7 --llm      # also run 3 real tasks with your LLM against a fake bot
     python scripts/check.py setup        # Python, packages, sandbox, .env, .gitignore
     python scripts/check.py ping         # each LLM in LLM_CHAIN: does it answer, can it call tools?
+    python scripts/check.py prompt deploy   # the prompt that lets an AI coding agent put it on a free cloud server
 
 When a stage fails, a ready FIX PROMPT is printed and saved in logs/prompts/fix_<stage>.txt: paste it into the same
 LLM, save its answer over the part file, and run the check again. Secrets are never printed.
@@ -316,6 +317,8 @@ def guess_part(text: str, stage: int) -> int:
 
 
 def prompt_text(stage) -> str:
+    if str(stage) == "deploy":                       # for an AI coding agent with a terminal: no coding rules
+        return open(os.path.join(PROMPTS, "12_deploy.txt"), encoding="utf-8").read()
     rules = open(os.path.join(PROMPTS, "00_rules.txt"), encoding="utf-8").read()
     fname = {"setup": "11_setup.txt"}.get(str(stage)) or f"{int(stage):02d}_{PARTS[int(stage)].split('_', 1)[1]}.txt"
     task = open(os.path.join(PROMPTS, fname), encoding="utf-8").read()
@@ -503,8 +506,8 @@ def main():
         return 0
     if args[0] == "prompt":
         stage = args[1] if len(args) > 1 else "1"
-        if stage != "setup" and (not stage.isdigit() or int(stage) not in PARTS):
-            print("usage: python scripts/check.py prompt 1..10|setup")
+        if stage not in ("setup", "deploy") and (not stage.isdigit() or int(stage) not in PARTS):
+            print("usage: python scripts/check.py prompt 1..10|setup|deploy")
             return 2
         text = prompt_text(stage)
         os.makedirs(OUT, exist_ok=True)
@@ -512,7 +515,8 @@ def main():
         open(path, "w", encoding="utf-8").write(text)
         print(text)
         print(f"\n{'=' * 70}\n(saved to {os.path.relpath(path, ROOT)}; save the LLM's answer as "
-              + ("setup.py" if stage == "setup" else f"parts/{PARTS[int(stage)]}.py") + ")", file=sys.stderr)
+              + ("setup.py" if stage == "setup" else "(nothing: give it to an AI coding agent with a terminal)"
+                 if stage == "deploy" else f"parts/{PARTS[int(stage)]}.py") + ")", file=sys.stderr)
         return 0
     if args[0] == "setup":
         return 0 if setup_check() else 1

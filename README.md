@@ -56,7 +56,7 @@ python scripts/check.py setup            # fix what it marks FAIL
 python scripts/check.py prompt 1         # paste into your LLM, save the answer as parts/01_config.py
 python scripts/check.py 1                # PASS -> prompt 2 ... ; FAIL -> paste the fix prompt it gives you
 ```
-Full walkthrough: [`BUILD.md` §0](BUILD.md#0-quick-path-paste-save-check).
+Full walkthrough: [`BUILD.md` §0](BUILD.md#0-quick-path-paste-save-check). Then put it online for free: [`deploy/`](deploy/README.md).
 
 ## What's inside
 | Path | |
@@ -64,12 +64,13 @@ Full walkthrough: [`BUILD.md` §0](BUILD.md#0-quick-path-paste-save-check).
 | [`BUILD.md`](BUILD.md) | Architecture, free/paid stack options, the exact interface the tests need, behaviour + security rules, owner commands, a ready prompt for your AI coding agent, 24/7 server setup |
 | [`TESTS.md`](TESTS.md) | Every test file, every scenario (T01–T12, H01–H13 in the real P2 formats, L01–L12), the security audit sections, running them from Telegram (`!hardtest`, `!alltests`), how to add your own |
 | `tests/` | The test suite (fake Telegram + fake bot; live suite for real web/GitHub) |
-| [`prompts/`](prompts) | `00_rules.txt` + one detailed prompt per part (`01_config` … `10_test_commands`, `11_setup`): every name, message text and rule spelled out, so free models get it right |
+| [`deploy/`](deploy/README.md) | Run it 24/7 for free: Azure for Students (no card), Oracle Always Free, Google Cloud e2-micro, AWS Free plan. Plain steps for the account, the server and clean-up |
+| `scripts/deploy.sh`, `scripts/server_setup.sh` | One-command deploy from the laptop, safe to repeat: checks, copies over SSH, installs, starts an always-restarting service, verifies |
+| [`prompts/`](prompts) | `00_rules.txt` + one detailed prompt per part (`01_config` … `10_test_commands`, `11_setup`) and `12_deploy` (for an AI coding agent that deploys it): every name, message text and rule spelled out, so free models get it right |
 | `scripts/check.py` | The doctor: `setup`, `prompt N`, `N` (check a stage), `all`, `ping` (test each LLM), `7 --llm`; writes a fix prompt on failure |
 | `scripts/assemble.py` | Joins `parts/*.py` into one `agent.py` (check.py runs it for you) |
 | `kit/llm.py` | Runtime LLM layer: `LLM_CHAIN` fallback across Gemini, OpenRouter, Groq, NVIDIA, DeepSeek, Ollama, Anthropic, OpenAI or any OpenAI-compatible server; tool loop; sandboxed basic tools |
 | `kit/compat.py` | For non-Claude builds: SDK-compatible `tool()` decorator, `ok()`, OpenAI-style tool schemas, bubblewrap sandbox runner |
-| `scripts/server.sh` | Laptop-side helper for the server: status, trail, logs, restart, deploy, ssh |
 | `.env.example` | All settings with comments |
 
 ## Golden rules
