@@ -3,8 +3,11 @@
     python scripts/check.py next         # what is the ONE next step? (AI agents: run this whenever unsure)
     python scripts/check.py predeploy    # check 1 of 2: is the laptop ready for the cloud? (deploy.sh runs it)
     python scripts/check.py postdeploy   # check 2 of 2: does the server copy really work? (deploy.sh runs it)
-    python scripts/check.py livetest     # the real test through Telegram: you send /test_agent, it waits for "Correct"
-                                         #   (server copy; add --laptop for the laptop copy)
+    python scripts/check.py fulltest     # laptop, AUTOMATIC (nothing for you to do): offline tests + a real /test_agent
+                                         #   + 12 scenarios + 17 hard + live suite. 30-60 min, uses the LLMs
+    python scripts/check.py livetest     # server copy: YOU send /test_agent in Telegram, it waits for "Correct"
+                                         #   (--laptop: automatic on the laptop, it sends /test_agent itself)
+    python scripts/check.py servertests  # read the results of !alltests / !selftest you ran in Telegram on the server
     python scripts/check.py prompt 1     # print the full prompt for stage 1 (copy it into DeepSeek, Gemini, ...)
     python scripts/check.py 1            # after saving the answer as parts/01_config.py: check stage 1
     python scripts/check.py 2 ... 10     # one stage at a time (each also re-checks the earlier ones)
@@ -753,11 +756,197 @@ def _server_args():
     return host, ssh + (["-i", os.path.expanduser(key)] if key else [])
 
 
+SEND_TEST_AGENT = r"""
+import asyncio, os
+from dotenv import dotenv_values
+from telethon import TelegramClient
+v = dotenv_values(".env")
+bot = (v.get("BOT_USERNAME") or "tdsiitmbot").lstrip("@")
+async def main():
+    c = TelegramClient(os.path.join("secrets", "tg"), int(v["TG_API_ID"]), v["TG_API_HASH"])
+    await c.connect()
+    if not await c.is_user_authorized():
+        print("AUTH_NO"); return
+    ent = await c.get_entity(bot)
+    sent = await c.send_message(ent, "/test_agent")
+    print("SENT", flush=True)
+    for _ in range(45):
+        await asyncio.sleep(2)
+        if any(not m.out for m in await c.get_messages(ent, limit=5, min_id=sent.id)):
+            await asyncio.sleep(6)          # let a multi-message task finish arriving
+            print("TASK_ARRIVED"); break
+    else:
+        print("NO_REPLY")
+    await c.disconnect()
+asyncio.run(main())
+"""
+
+
+def _agent_python():
+    vp = os.path.join(ROOT, ".venv", "bin", "python")
+    return vp if os.path.exists(vp) else sys.executable
+
+
+def _start_local_agent(timeout=120):
+    """Start agent.py on this laptop (logs/run.out); return the process once it says 'agent up as', else None."""
+    os.makedirs(os.path.join(ROOT, "logs"), exist_ok=True)
+    out = os.path.join(ROOT, "logs", "run.out")
+    pos = os.path.getsize(out) if os.path.exists(out) else 0
+    env = {k: v for k, v in os.environ.items() if k not in ("AGENT_TEST", "SELFTEST_RELAY")}
+    proc = subprocess.Popen([_agent_python(), "agent.py"], cwd=ROOT, env=env, stdout=open(out, "a"),
+                            stderr=subprocess.STDOUT, start_new_session=True)
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        time.sleep(2)
+        new = open(out, errors="ignore").read()[pos:]
+        if "agent up as" in new:
+            time.sleep(4)
+            return proc
+        if proc.poll() is not None:
+            say("FAIL", "the agent stopped while starting. Last lines of logs/run.out:")
+            print(textwrap.indent("\n".join(new.strip().splitlines()[-15:]), "      "))
+            return None
+    say("FAIL", "the agent did not say 'agent up as' within 2 minutes (logs/run.out)")
+    _stop_local_agent(proc)
+    return None
+
+
+def _stop_local_agent(proc):
+    if proc and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(20)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+def livetest_laptop_auto(wait=480) -> bool:
+    """The real /test_agent round trip on the laptop, with NOTHING for the user to do: send /test_agent from the
+    account, start the agent (it picks the task up through catch-up), wait for the verdict, stop the agent."""
+    print(f"\n{B}LIVE TEST THROUGH TELEGRAM (this laptop, automatic){N}")
+    if local_agent_pids():
+        say("FAIL", "the agent is already running on this laptop: stop it first (this test starts and stops it itself)")
+        return False
+    mark = os.path.join(ROOT, "logs", "last_bot_msg.json")
+    if not os.path.exists(mark):
+        say("INFO", "first run: starting the agent once so it knows where to start reading (catch-up mark)")
+        proc = _start_local_agent()
+        if not proc:
+            return False
+        _stop_local_agent(proc)
+        if not os.path.exists(mark):
+            say("WARN", "no catch-up mark was written (logs/last_bot_msg.json); the task may not be picked up")
+    tasks = os.path.join(ROOT, "logs", "tasks")
+    before = set(os.listdir(tasks)) if os.path.isdir(tasks) else set()
+    say("INFO", "sending /test_agent to the bot from your account (a practice task, 0 marks)...")
+    rc, out = run([_agent_python(), "-c", SEND_TEST_AGENT], timeout=150)
+    if "AUTH_NO" in out:
+        say("FAIL", "not logged in to Telegram: python scripts/keys.py (section 4)")
+        return False
+    if "SENT" not in out:
+        say("FAIL", "could not send /test_agent: " + (failing_lines(out) or out)[-300:])
+        return False
+    if "TASK_ARRIVED" not in out:
+        say("WARN", "the bot has not answered yet; starting the agent anyway (it checks again every 2 minutes)")
+    else:
+        say("PASS", "the bot sent the task")
+    proc = _start_local_agent()
+    if not proc:
+        return False
+    try:
+        start, seen = time.time(), None
+        while time.time() - start < wait:
+            time.sleep(10)
+            new = sorted((set(os.listdir(tasks)) if os.path.isdir(tasks) else set()) - before)
+            if new and seen != new[-1]:
+                seen = new[-1]
+                say("INFO", f"the agent started working on it ({seen})")
+            for name in new:
+                t = open(os.path.join(tasks, name), errors="ignore").read()
+                if "## Result" not in t:
+                    continue
+                res = t.split("## Result", 1)[1].strip()[:600]
+                low, text = res.lower(), " ".join(res.split())[:300]
+                if "correct" in low and not re.search(r"incorrect|not correct|wrong|failed", low):
+                    say("PASS", f"the bot said Correct: {text}")
+                    say("PASS", "LIVE TEST OK: the agent on this laptop solves tasks through Telegram.")
+                    return True
+                say("FAIL", f"the task finished but the verdict was not Correct: {text}")
+                say("INFO", f"read the whole log: logs/tasks/{name}")
+                return False
+        say("FAIL", ("the agent started but did not finish" if seen else "the agent never picked up the task")
+            + f" within {wait // 60} minutes: read logs/run.out and logs/trail.log")
+        return False
+    finally:
+        _stop_local_agent(proc)
+        say("INFO", "the laptop agent is stopped again")
+
+
+SUITE_RUNS = [("12 scenarios (fake bot, real LLM)", ["tests/scenarios.py"]),
+              ("17 hard scenarios (fake bot, real LLM)", ["tests/hard_scenarios.py"]),
+              ("live suite L02-L12 (real internet, fake bot)", ["tests/live_suite.py"])]
+
+
+def fulltest() -> bool:
+    """EVERY test on the laptop, run by the AI with nothing for the user to do. Takes 30-60 minutes; uses the LLMs."""
+    print(f"\n{B}FULL TEST (laptop, automatic){N}")
+    results = []
+    results.append(("offline tests", all_tests(hint=False)))
+    results.append(("real /test_agent round trip", livetest_laptop_auto()))
+    for name, cmd in SUITE_RUNS:
+        print(f"\n{B}{name}{N}")
+        rc, out = run([_agent_python()] + cmd, timeout=3600)
+        lines = [re.sub(r"\x1b\[[0-9;]*m", "", l) for l in out.splitlines()]
+        for l in lines:
+            if re.match(r"\s*(✅|❌|PASS|FAIL)\b", l) or re.search(r"\b(T|H|L)\d\d\b.*(✅|❌|PASS|FAIL)", l):
+                print("      " + l.strip()[:160])
+        total = [l for l in lines if re.search(r"\d+\s*/\s*\d+", l)][-1:] or ["(no total line)"]
+        say("PASS" if rc == 0 else "FAIL", f"{name}: {total[0].strip()[:120]}")
+        results.append((name, rc == 0))
+    print()
+    for name, ok in results:
+        say("PASS" if ok else "FAIL", name)
+    bad = [n for n, ok in results if not ok]
+    if bad:
+        say("FAIL", "FULL TEST FAILED: " + ", ".join(bad) + ". Reports: logs/testreports/ and logs/tasks/")
+        return False
+    say("PASS", "FULL TEST OK: every test passes on the laptop. Next: python scripts/check.py predeploy")
+    return True
+
+
+def servertests() -> bool:
+    """Read the results of the tests the USER ran through Telegram on the server (!alltests, !selftest, /test_agent)."""
+    host, ssh = _server_args()
+    if not host:
+        say("FAIL", "no server yet (.server_host): deploy first")
+        return False
+    p = subprocess.run(ssh + [host, "cd ~/tg-agent && grep -E 'SELFTEST|TASK END' logs/trail.log | tail -8; "
+                       "echo @@TRAIL; tail -40 logs/test-trail.log 2>/dev/null"], capture_output=True, text=True, timeout=60)
+    if p.returncode:
+        say("FAIL", f"cannot read the server logs: {p.stderr.strip()[-200:]}")
+        return False
+    head, _, trail_ = p.stdout.partition("@@TRAIL")
+    print(f"\n{B}TESTS RUN THROUGH TELEGRAM ON THE SERVER{N}")
+    for l in head.strip().splitlines():
+        print("      " + l[:200])
+    print(f"\n{B}last steps (logs/test-trail.log){N}")
+    print(textwrap.indent(trail_.strip()[-3500:] or "(none yet: send !alltests in the status group)", "      "))
+    totals = re.findall(r"(\d+)/(\d+) passed", head)
+    if not totals:
+        say("INFO", "no finished test run yet: the user sends !alltests in the status group (20-40 min)")
+        return False
+    a, b = map(int, totals[-1])
+    say("PASS" if a == b else "FAIL", f"last Telegram test run on the server: {a}/{b} passed")
+    return a == b
+
+
 def livetest(args) -> bool:
     """The real test through Telegram: YOU send /test_agent to the bot, the agent (on the server, or with --laptop on
     this laptop) solves it, and this waits for the bot's verdict in the agent's task log. 0 marks, safe to repeat."""
     laptop = "--laptop" in args
     wait = int(args[args.index("--wait") + 1]) if "--wait" in args else 480
+    if laptop and "--manual" not in args:
+        return livetest_laptop_auto(wait)
     host, ssh = _server_args()
     if not laptop and not host:
         laptop = True
@@ -876,9 +1065,8 @@ def next_step() -> int:
     tasks = os.path.join(ROOT, "logs", "tasks")
     tried = [open(os.path.join(tasks, f), errors="ignore").read().lower() for f in os.listdir(tasks)] if os.path.isdir(tasks) else []
     if not any("## result" in t and "correct" in t.split("## result")[-1] and "incorrect" not in t.split("## result")[-1] for t in tried):
-        return say_next("5 TEST", "Run python scripts/check.py all and python scripts/check.py 7 --llm, then the live "
-                        "test through Telegram: start the agent on the laptop, run python scripts/check.py livetest "
-                        "--laptop (the user sends /test_agent to @tdsiitmbot), wait for LIVE TEST OK, stop the agent")
+        return say_next("5 TEST", "Run python scripts/check.py fulltest (automatic, 30-60 min, nothing for the user "
+                        "to do; run it in the background and read its output) until FULL TEST OK")
     if not os.path.exists(os.path.join(ROOT, ".server_host")):
         return say_next("6 DEPLOY", "Check 1 of 2: python scripts/check.py predeploy (must say PRE-DEPLOY OK), then put it "
                         "on a free cloud server: follow prompts/12_deploy.txt")
@@ -927,6 +1115,10 @@ def main():
         return 0 if postdeploy(args[1:]) else 1
     if args[0] == "livetest":
         return 0 if livetest(args[1:]) else 1
+    if args[0] == "fulltest":
+        return 0 if fulltest() else 1
+    if args[0] == "servertests":
+        return 0 if servertests() else 1
     if args[0].isdigit() and int(args[0]) in PARTS:
         return 0 if stage_check(int(args[0]), llm="--llm" in args) else 1
     print(__doc__)

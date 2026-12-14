@@ -41,14 +41,18 @@ Write these, in this order.
    state["selftest"] = True; say = lambda t: client.send_message(status_entity, t, link_preview=False)
    post an intro naming the suites ("Simulated bot: nothing is sent to anyone."), run every (script, args) of every
    name with run_suite, add up passed/total, post f"🧪 {' + '.join(names)} done: {passed}/{total} passed in {mins} min.",
-   trail("SELFTEST", ...); on exception log and post "🧪 Test run crashed: ..."; finally state["selftest"] = False
+   trail("SELFTEST", f"{' + '.join(names)} done: {passed}/{total} passed in {mins} min")   (exactly this format:
+   scripts/check.py servertests reads "N/M passed" from logs/trail.log); on exception log and post
+   "🧪 Test run crashed: ..."; finally state["selftest"] = False
 
 4. async def run_selftest():   L01 = a REAL round trip with the bot (/test_agent, 0 marks), then tests/live_suite.py
    state["selftest"] = True; done0 = state["done"]; await _send(bot_entity, "/test_agent")
    wait up to 4 min (48 x 5 s) until state["done"] > done0 and not state["busy"]
    read the newest file in logs/tasks/, take the text after "## Result"; L01 passes if a task finished and that text
    contains "correct" but not "incorrect"; post ✅/❌ "L01 real bot round trip (/test_agent)"
-   then p, t = await run_suite("live_suite.py", [], say); post the total; finally state["selftest"] = False
+   then p, t = await run_suite("live_suite.py", [], say); post the total and
+   trail("SELFTEST", f"selftest done: {passed}/{total} passed in {mins} min") (same format, L01 included);
+   finally state["selftest"] = False
 
 5. async def run_test_command(cmd: str, event):
    - "!testtrail": reply with the last 40 lines of logs/test-trail.log (or "(empty)"), each line from char 11 on,
