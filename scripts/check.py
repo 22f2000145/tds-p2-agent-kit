@@ -238,7 +238,7 @@ check("10.run_test_command handles !testtrail", "!testtrail" in inspect.getsourc
 # offline test files that a stage unlocks
 STAGE_TESTS = {2: ["test_guard.py"], 4: ["test_approvals.py"], 5: ["test_github.py"], 8: ["test_catchup.py"],
                9: ["security_audit.py --no-claude"]}
-ALL_TESTS = ["test_guard.py", "test_approvals.py", "test_github.py", "test_catchup.py", "test_llm_chain.py",
+ALL_TESTS = ["test_guard.py", "test_approvals.py", "test_github.py", "test_catchup.py", "test_llm_chain.py", "test_keys.py",
              "security_audit.py --no-claude"]
 LLM_TESTS = ["scenarios.py --only T01 T02 T07"]
 
@@ -460,7 +460,7 @@ def setup_check() -> bool:
     rc, tracked = run(["git", "ls-files", ".env", "secrets"], timeout=20)
     c(rc != 0 or not tracked.strip(), "no secrets tracked by git", "git is TRACKING secrets: git rm --cached .env secrets -r")
     sess = os.path.exists(os.path.join(ROOT, "secrets", "tg.session"))
-    c(sess, "Telegram session exists (secrets/tg.session)", "not logged in yet: python setup.py (you type the code)", warn=True)
+    c(sess, "Telegram session exists (secrets/tg.session)", "not logged in yet: python scripts/keys.py (pop-up page) or python setup.py", warn=True)
     return good
 
 
@@ -514,11 +514,11 @@ def next_step() -> int:
         return say_next("1 TOOLS", "bubblewrap missing: ask the user to run  sudo apt install -y bubblewrap  (needs their password)")
     env_path = os.path.join(ROOT, ".env")
     if not os.path.exists(env_path):
-        return say_next("2 KEYS", "No .env yet: cp .env.example .env, then ask the user to fill in the keys (AGENTS.md phase 2)")
+        return say_next("2 KEYS", "No keys yet: run  python scripts/keys.py  (opens a pop-up page where the USER types the keys; wait for KEYS DONE)")
     rc, out = run([sys.executable, os.path.join("scripts", "check.py"), "setup"], timeout=120)
     bad = [l for l in out.splitlines() if l.startswith("FAIL") or "\x1b[31mFAIL" in l]
     if bad:
-        return say_next("2 KEYS", "Setup problems (fix each one; keys are filled in by the USER in .env):\n  "
+        return say_next("2 KEYS", "Setup problems (keys: run python scripts/keys.py again so the USER can fix them on the page):\n  "
                         + "\n  ".join(re.sub(r"\x1b\[[0-9;]*m", "", l) for l in bad))
     missing = [n for n in range(1, 10) if not os.path.exists(os.path.join(ROOT, "parts", PARTS[n] + ".py"))]
     if missing:
@@ -534,8 +534,8 @@ def next_step() -> int:
     if not os.path.exists(os.path.join(ROOT, "setup.py")):
         return say_next("3 BUILD", "Write setup.py from the prompt: python scripts/check.py prompt setup")
     if not os.path.exists(os.path.join(ROOT, "secrets", "tg.session")):
-        return say_next("4 LOGIN", "The USER must press Start in @tdsiitmbot, then run  python setup.py  in their own "
-                        "terminal and type the Telegram code there (never in the chat)")
+        return say_next("4 LOGIN", "Telegram login: run  python scripts/keys.py  : the USER presses Start in @tdsiitmbot and logs in "
+                        "on the page, section 4 (the code is typed on the page, never in the chat)")
     tasks = os.path.join(ROOT, "logs", "tasks")
     tried = [open(os.path.join(tasks, f), errors="ignore").read().lower() for f in os.listdir(tasks)] if os.path.isdir(tasks) else []
     if not any("## result" in t and "correct" in t.split("## result")[-1] and "incorrect" not in t.split("## result")[-1] for t in tried):

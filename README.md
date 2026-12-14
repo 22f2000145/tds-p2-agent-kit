@@ -47,13 +47,13 @@ That's all. If the session ends or the agent gets confused, open it again in the
 | When | You do | Why the AI can't |
 |---|---|---|
 | Start | Type your computer password for `sudo apt install ...` (only if something is missing) | your password |
-| Keys | Get free keys (Telegram API id/hash at my.telegram.org, Gemini, OpenRouter, Groq) and type them into the `.env` file in your editor | your secrets never go into the chat |
-| Login | Press **Start** in @tdsiitmbot, then run `python setup.py` and type the Telegram code | your Telegram code |
+| Keys + login | A **pop-up page opens in your browser**: get the free keys (each box has a "Where do I get this?" link), paste them in, press **Save & test** (✅/❌ per key), then log in to Telegram on the same page (phone → code from the Telegram app) and press **Done** | your keys and code never go into the chat; the AI only sees ✅/❌ |
 | Test | Send `!status` in the new "🤖 TDS P2 Agent" group and `/test_agent` to the bot | it's your Telegram |
 | Deploy | Make a free cloud account and click a few boxes (no card needed on Azure for Students) | your account, your card/email |
 | Always | Say yes or no when it asks permission | you're the boss |
 
-**Never paste passwords, codes or keys into the chat.** A good agent following AGENTS.md will never ask for them.
+**Never paste passwords, codes or keys into the chat.** A good agent following AGENTS.md will never ask for them:
+it opens the pop-up page instead (`python scripts/keys.py`, only on your computer, closes when you press Done).
 
 ### How long
 
@@ -73,9 +73,9 @@ The steps below are what the AI does in the quick start.
 | 1 | Install the tools on your laptop | 10 min |
 | 2 | Make your own private copy of this repo | 5 min |
 | 3 | Get your keys: Telegram API + 2–3 free LLM keys | 20 min |
-| 4 | Fill in `.env` and run the setup check | 5 min |
+| 4 | Type your keys and log in on the pop-up page | 10 min |
 | 5 | Build the agent: 9 prompts, paste → save → check | 60–90 min |
-| 6 | Log in to Telegram once | 5 min |
+| 6 | (Telegram login: done in step 4) | - |
 | 7 | Test it on your laptop with the real bot | 10 min |
 | 8 | Put it online 24/7 for free | 20–30 min |
 | 9 | Daily use, and when P2 is over | - |
@@ -118,24 +118,19 @@ Optional extra LLMs: NVIDIA (build.nvidia.com, Nemotron), DeepSeek API (paid, ch
 
 **Never paste these keys into any chat, AI or human.** They go only into the `.env` file on your machine.
 
-#### Step 4. Fill in `.env` and check the setup
+#### Step 4. Type your keys and log in (pop-up page)
 
 ```bash
-cp .env.example .env
-nano .env            # or open it in any editor
+python scripts/keys.py
 ```
-Fill in at least:
-```
-TG_API_ID=1234567
-TG_API_HASH=0123456789abcdef0123456789abcdef
-LLM_CHAIN=gemini,openrouter,groq
-GEMINI_API_KEY=...
-OPENROUTER_API_KEY=...
-GROQ_API_KEY=...
-```
+A page opens in your browser (only on your computer). Paste each key from Step 3, press **💾 Save & test keys**
+(✅ / ❌ next to each one), then in section 4 log in to Telegram: press **Start** in @tdsiitmbot first, type your phone
+number with `+91`, then the code from the Telegram app (and your 2-step password if you have one). Press **Done**.
+No browser? `python scripts/keys.py --terminal` asks the same questions in the terminal (typing hidden).
+
 Then:
 ```bash
-python scripts/check.py setup      # every line should say PASS (the "session" line may say WARN until Step 6)
+python scripts/check.py setup      # every line should say PASS
 python scripts/check.py ping       # each LLM answers and can call tools
 ```
 
@@ -185,15 +180,11 @@ again". If one model keeps failing a stage, paste the fix prompt into another mo
 Have an AI coding agent that edits files itself (Gemini CLI, Claude Code, Copilot agent, Aider, Cline)? Give it the
 prompt in [BUILD.md §8](BUILD.md#8-prompt-to-paste-into-your-ai-coding-agent) and it does Step 5 by itself.
 
-#### Step 6. Log in to Telegram (once)
+#### Step 6. Telegram login
 
-1. In the Telegram app, open **@tdsiitmbot** and press **Start**.
-2. On your laptop:
-   ```bash
-   python setup.py
-   ```
-   Type the code Telegram sends you **in this terminal only** (and your 2-step password if you have one).
-   It saves your login in `secrets/` (never share or commit that folder).
+Already done on the keys page (Step 4). If you skipped it: run `python scripts/keys.py` again and use section 4
+(or `python setup.py`, where you type the code in the terminal). The login is saved in `secrets/`: never share or
+commit that folder.
 
 #### Step 7. Test it with the real bot
 
@@ -302,6 +293,7 @@ or invent a GitHub URL. Every one of those has a test here.
 | [`deploy/`](deploy/README.md) | Run it 24/7 for free: Azure for Students (no card), Oracle Always Free, Google Cloud e2-micro, AWS Free plan. Plain steps for the account, the server and clean-up |
 | `scripts/deploy.sh`, `scripts/server_setup.sh` | One-command deploy from the laptop, safe to repeat: checks, copies over SSH, installs, starts an always-restarting service, verifies |
 | [`prompts/`](prompts) | `00_rules.txt` + one detailed prompt per part (`01_config` … `10_test_commands`, `11_setup`) and `12_deploy` (for an AI coding agent that deploys it): every name, message text and rule spelled out, so free models get it right |
+| `scripts/keys.py` | The pop-up page for keys and the Telegram login (browser, or `--terminal`): tests each key, never shows them to the AI |
 | `scripts/check.py` | The doctor: `next` (the one next step: how the AI finds where it is), `setup`, `prompt N`, `N` (check a stage), `all`, `ping` (test each LLM), `7 --llm`; writes a fix prompt on failure |
 | `scripts/assemble.py` | Joins `parts/*.py` into one `agent.py` (check.py runs it for you) |
 | `kit/llm.py` | Runtime LLM layer: `LLM_CHAIN` fallback across Gemini, OpenRouter, Groq, NVIDIA, DeepSeek, Ollama, Anthropic, OpenAI or any OpenAI-compatible server; tool loop; sandboxed basic tools |

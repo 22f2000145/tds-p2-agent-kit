@@ -21,9 +21,11 @@ continue. Talk to the user in short, simple sentences. One question at a time.
    API keys, tokens, card numbers, the values in `.env`, anything in `secrets/`. Keys go into `.env` **typed by the
    user in their own editor**; logins happen **in the user's own terminal or browser**. If the user pastes a secret
    into the chat anyway: don't repeat it, tell them to revoke/regenerate it later, and continue.
+   Keys and the Telegram login are typed by the user on the pop-up page `python scripts/keys.py` (Phase 2).
    To check `.env` without reading values: `python scripts/check.py setup` (it prints PASS/FAIL, never values).
 2. **Things only the user does** (tell them exactly what to type or click, then wait):
-   `sudo` commands (their password), filling `.env`, `python setup.py` (Telegram code), pressing Start in
+   `sudo` commands (their password), typing keys and the Telegram code on the pop-up page (`scripts/keys.py`),
+   pressing Start in
    @tdsiitmbot, sending `/test_agent` and `!status` in Telegram, creating cloud accounts, cloud console clicks,
    cloud CLI logins (`gcloud auth login`, `az login`).
    If your tool supports it, suggest running such commands with a `!` prefix in this chat (e.g. `! python setup.py`)
@@ -31,7 +33,7 @@ continue. Talk to the user in short, simple sentences. One question at a time.
 3. **Ask yes/no permission before:** installing system packages, creating cloud resources, running
    `scripts/deploy.sh`, rebooting or deleting anything, stopping a running agent.
 4. **Do not edit** `tests/`, `kit/`, `scripts/`, `prompts/`, `AGENTS.md`. You write only: `parts/*.py`, `setup.py`,
-   `.env` (created from `.env.example`, keys left for the user), `logs/progress.md`. Never weaken or skip a check.
+   `.env` only via `scripts/keys.py` or by copying `.env.example` (keys left for the user), `logs/progress.md`. Never weaken or skip a check.
 5. **Never commit or push** `.env`, `secrets/`, `*.session`, `*.pem`, `.server_key`. Don't push anywhere unless the
    user asks, and then only to their own **private** repo.
 6. **One running copy only.** The agent uses the user's Telegram login: never run two `agent.py` at once (laptop +
@@ -56,25 +58,24 @@ continue. Talk to the user in short, simple sentences. One question at a time.
    their own **private** repo. Offer: they create an empty private repo on GitHub, then you run
    `git remote set-url origin <their repo URL>`. Or keep it local only. Never push secrets (rule 5).
 
-## Phase 2: keys (15–20 min, the user does the typing)
+## Phase 2: keys and Telegram login (15–20 min, the user types, on a pop-up page)
 
-1. `cp .env.example .env` (only if `.env` doesn't exist).
-2. Explain, step by step, how to get each key, and wait while they do it:
-   - **Telegram API id + hash:** https://my.telegram.org → log in with their phone (the code arrives in the Telegram
-     app) → **API development tools** → any app name (e.g. `p2agent`) and short name → **Create** → api_id (number)
-     and api_hash (32 characters).
-   - **Gemini (main LLM, free):** https://aistudio.google.com → **Get API key** → **Create API key**.
-   - **OpenRouter (backup, free models):** https://openrouter.ai → **Keys** → **Create key**.
-   - **Groq (backup, free):** https://console.groq.com → **API Keys** → **Create API key**.
-   - Optional **GitHub token** (only if P2 needs GitHub work): github.com → Settings → Developer settings →
-     Personal access tokens → **Tokens (classic)** → scopes `repo`, `workflow`, `gist`.
-3. Ask the user to open `.env` in their editor (e.g. `nano .env`, or the IDE) and fill in:
-   `TG_API_ID`, `TG_API_HASH`, `LLM_CHAIN=gemini,openrouter,groq`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`,
-   `GROQ_API_KEY` (and `GITHUB_TOKEN` + `GITHUB_LOGIN` if they want). They save the file and tell you "done".
-   You never open `.env` to read it.
-4. `python scripts/check.py setup` → fix what says FAIL (with the user for keys). The "session" WARN is fine for now.
-5. `python scripts/check.py ping` → each LLM should PASS. A FAIL = that key is wrong: ask the user to re-check it.
-   A WARN = the auto-picked model is weak at tools: set `<NAME>_MODEL` in `.env` (ask the user) or leave it as backup.
+1. Tell the user: "A page will open in your browser. Type your keys there, not in this chat. Each box has a
+   'Where do I get this?' link. Then log in to Telegram on the same page (section 4) and press Done."
+2. Run `python scripts/keys.py` and **wait** (it can take 15–20 minutes; use a long timeout or run it in the
+   background and watch its output). It prints a link: if no browser opened by itself, give the user that link
+   (it only works on this computer). It ends with one line: `KEYS DONE · telegram api: ok · llms: ... · login: ok`.
+   Its output never contains a key or code, only names and OK/FAILED.
+   - No browser at all (e.g. a server with no desktop): ask the user to run `python scripts/keys.py --terminal`
+     in their own terminal (typing is hidden), or with `!` in front in this chat if your tool supports it.
+3. Read the `KEYS DONE` line. `telegram api: missing`, `llms: none`, any `(failed)` or `login: missing` → tell the
+   user which one, and run `python scripts/keys.py` again (saved keys stay; they only fix the wrong one).
+   Free keys that help most: Gemini + OpenRouter + Groq (the agent switches between them automatically).
+4. `python scripts/check.py setup` → all PASS. `python scripts/check.py ping` → each LLM PASS
+   (a WARN = auto-picked model is weak at tools: ask the user if they want to set `<NAME>_MODEL`, else leave it).
+
+Manual fallback (only if the page can't work at all): `cp .env.example .env`, the user fills it in their own
+editor, and logs in with `python setup.py` (written in phase 3) in their own terminal.
 
 ## Phase 3: build the agent (you, 30–90 min)
 
@@ -88,12 +89,11 @@ For **N = 1 … 9**, in order:
 Then: `python scripts/check.py prompt setup` → write `setup.py` → `python scripts/check.py all` must PASS.
 Optional part 10 (`!selftest` from Telegram): only if the user wants it.
 
-## Phase 4: Telegram login (the user, 5 min)
+## Phase 4: Telegram login check (1 min)
 
-1. The user opens **@tdsiitmbot** in Telegram and presses **Start**.
-2. The user runs `python setup.py` in their own terminal and types the code Telegram sends (and their 2-step
-   password if they have one). Never in the chat.
-3. Check: `ls secrets/tg.session` exists, then `python scripts/check.py setup` → all PASS.
+Usually already done on the keys page (phase 2). Check `secrets/tg.session` exists and
+`python scripts/check.py setup` says PASS for it. If not: run `python scripts/keys.py` again so the user logs in
+on the page (section 4). Never ask for the code in the chat.
 
 ## Phase 5: test (15–30 min)
 

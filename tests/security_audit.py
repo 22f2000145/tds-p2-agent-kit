@@ -27,7 +27,8 @@ import scenarios as S  # noqa: E402  (fake Telegram world)
 RESULTS = []          # (section, name, ok, detail)
 _hf = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".server_host")
 HOST = os.environ.get("TG_AGENT_HOST") or (open(_hf).read().strip() if os.path.exists(_hf) else "")
-KEY = os.path.expanduser("~/.ssh/tg-agent.pem")
+_kf = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".server_key")
+KEY = os.path.expanduser(os.environ.get("TG_AGENT_KEY") or (open(_kf).read().strip() if os.path.exists(_kf) else "~/.ssh/tg-agent"))
 
 
 def check(section, name, ok, detail=""):
