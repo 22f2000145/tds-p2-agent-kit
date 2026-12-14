@@ -1,8 +1,10 @@
 # Build guide: a safe Telegram task agent for TDS Project 2
 
-This is the full spec. Give this file (plus `TESTS.md` and the `tests/` folder) to any AI coding agent
-and it can build the agent. The tests then tell you, not the AI, whether it is right.
+This is the full spec. The easy way to build it with **any** LLM, free or paid (DeepSeek, Nemotron, Gemini,
+Llama, Qwen, Claude, ChatGPT ...), is the step-by-step path below: you paste one prompt at a time, save the answer,
+and run one check. You never have to read the code: the checker tells you PASS or gives you the next prompt to paste.
 
+- [0. Quick path: paste, save, check](#0-quick-path-paste-save-check)
 - [1. What you are building](#1-what-you-are-building)
 - [2. Pick your stack (paid or free)](#2-pick-your-stack-paid-or-free)
 - [3. Accounts and keys](#3-accounts-and-keys)
@@ -15,6 +17,45 @@ and it can build the agent. The tests then tell you, not the AI, whether it is r
 - [10. Build order that works](#10-build-order-that-works)
 
 ---
+
+## 0. Quick path: paste, save, check
+
+The agent is split into 9 small parts (`parts/01_config.py` … `parts/09_main.py`), so even a free chat model with a
+short output limit can write each one in a single answer. `scripts/check.py` joins them into `agent.py` and tests them.
+
+```bash
+git clone https://github.com/<you>/<this-repo> my-agent && cd my-agent
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt                    # + claude-agent-sdk only if you use a Claude subscription
+sudo apt install -y bubblewrap                     # the sandbox the shell tool runs in
+cp .env.example .env                               # fill in TG_API_ID, TG_API_HASH, LLM_CHAIN and the keys (§3)
+python scripts/check.py setup                      # fix anything it marks FAIL
+```
+
+Then for each stage N = 1, 2, … 9 (and the optional 10):
+
+1. `python scripts/check.py prompt N` prints the full prompt (also saved in `logs/prompts/prompt_N.txt`).
+2. Paste it **whole** into your LLM. Use a fresh chat for each stage if your model forgets things.
+3. Save its answer (only the Python code, without the ``` lines) as the file the prompt names, e.g. `parts/01_config.py`.
+4. `python scripts/check.py N` → all PASS means go to stage N+1.
+   On FAIL it prints a **fix prompt** (saved in `logs/prompts/fix_N.txt`). Paste that into the same LLM, save its
+   answer over the same file, and run the check again. Repeat until PASS (weak models may need 2–3 rounds).
+
+Last steps:
+- `python scripts/check.py prompt setup` → save as `setup.py` → run `python setup.py` yourself (you type the Telegram code).
+- `python scripts/check.py all` → every offline test.
+- `python scripts/check.py ping` → each LLM in your chain answers and can call tools.
+- `python scripts/check.py 7 --llm` → 3 real tasks with your LLM against a fake bot.
+- `python agent.py`, then send `/test_agent` to the bot (§10).
+
+Tips for free models:
+- Paste the whole prompt, rules included. Don't summarise it.
+- If the answer is cut off (it ends mid-function), say "continue from where you stopped, complete file again".
+- If one model keeps failing a stage, paste the fix prompt into another model (e.g. DeepSeek ↔ Gemini ↔ Qwen).
+- Never paste your `.env`, keys, tokens or the Telegram code into any chat.
+
+Prefer an AI coding agent that edits files itself (Gemini CLI, Aider, Cline, OpenCode, Claude Code, Copilot agent)?
+Give it the prompt from §8: it runs the same prompts and checks on its own.
 
 ## 1. What you are building
 
@@ -62,17 +103,28 @@ Limits change often, so check each tool's current free tier.
 | **Gemini API** (Google AI Studio key) | Free tier with rate limits | `google-genai` function calling, or its OpenAI-compatible endpoint. |
 | **OpenRouter** `:free` models | Free (rate-limited) | OpenAI-compatible `/chat/completions` with `tools`. |
 | **Groq** | Free tier | OpenAI-compatible. |
+| **NVIDIA** (build.nvidia.com) | Free credits | Nemotron and other open models, OpenAI-compatible. |
+| **DeepSeek API** | Paid (cheap) | `deepseek-chat`, OpenAI-compatible. (Free DeepSeek models are also on OpenRouter.) |
 | **Ollama** (local model) | Free, needs a decent PC | OpenAI-compatible at `localhost:11434/v1`. Weak models fail more tasks. |
 
-If you are **not** using the Claude Agent SDK, use `kit/compat.py`:
+**Automatic fallback.** Put 2–3 of them in `LLM_CHAIN` in `.env`, best first, e.g. `LLM_CHAIN=gemini,openrouter,groq`
+or `LLM_CHAIN=claude-sdk,gemini,openrouter`. `kit/llm.py` sends each request to the first one that works. When one fails
+(rate limit, outage, bad key, model removed, timeout, empty reply) the same request goes to the next one at once, even in
+the middle of a task, with the full history. The failed one rests for a while and is used again afterwards.
+`model=auto` picks a good tool-calling model from each provider's list. `python scripts/check.py ping` tests each one.
+
+The parts use these kit helpers (you don't write them):
+- `kit/llm.py`: `LLMChain` (the fallback chain), `run_tool_loop()` (the tool-calling loop: every tool call goes through
+  `guard()` first, broken JSON and made-up tool names are sent back to the model to fix) and `basic_tools()`
+  (sandboxed `Bash`, `Read`, `Write` limited to the task folder). Tested by `tests/test_llm_chain.py`.
+- `kit/compat.py`:
 - `tool(name, description, schema)`: same decorator shape as the SDK, so the tests can call `agent.t_x.handler(args)`.
 - `ok(text)`: the tool-result shape the tests read.
 - `to_openai_tools(tools)`: converts your tools to OpenAI/OpenRouter/Groq/Gemini function schemas.
 - `run_sandboxed(cmd, workdir, hide=[...])`: runs a shell command in **bubblewrap** with home hidden, env cleared,
   system read-only and network on. **Never** run model-written commands without it.
 
-You also write the loop yourself (about 60 lines). Send messages plus tools, and if the model returns tool calls, run each one
-**through `guard()` first**, append the results and repeat, up to `MAX_TURNS`.
+If you build without the prompts, use `run_tool_loop` instead of writing your own loop.
 
 ## 3. Accounts and keys
 
@@ -80,7 +132,7 @@ You also write the loop yourself (about 60 lines). Send messages plus tools, and
 |---|---|---|
 | Telegram API id + hash | https://my.telegram.org → *API development tools* | `TG_API_ID`, `TG_API_HASH` |
 | Telegram login | You type the code from the Telegram app **in your own terminal** on first run. Never paste it to an AI. | (session file in `secrets/`) |
-| LLM key / token | Claude: `claude setup-token` · Gemini: aistudio.google.com · OpenRouter: openrouter.ai/keys | `CLAUDE_CODE_OAUTH_TOKEN` or `GEMINI_API_KEY` / `OPENROUTER_API_KEY` … |
+| LLM keys (2–3) | Gemini: aistudio.google.com · OpenRouter: openrouter.ai/keys · Groq: console.groq.com · NVIDIA: build.nvidia.com · DeepSeek: platform.deepseek.com · Claude: `claude setup-token` | `LLM_CHAIN` + `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `NVIDIA_API_KEY`, `DEEPSEEK_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` … (see `.env.example`) |
 | GitHub (optional) | github.com/settings/tokens. Classic scopes: `repo`, `workflow`, `gist` only. | `GITHUB_TOKEN` |
 
 Rules for these secrets:
@@ -143,7 +195,11 @@ async def sweep(reason) -> int   # get_messages(bot_entity, limit=15): queue bot
                                  #   first run ever (no MARK_FILE): just save the newest id, replay nothing
 async def sweeper()              # sweep("periodic check") every ~120 s
 def stale(event) -> bool         # owner message sent before STARTED_AT (replayed by catch-up): ignore it
+async def solve(prompt, task_dir, transcript) -> (summary, cost)   # the ONE place the LLM is called (tests replace it)
+async def guard_for_loop(input_data, tool_use_id, context)         # guard() for Bash/Read/Write/Edit/Glob/Grep only
+def get_chain() -> LLMChain     # built once from LLM_ENV (a copy of the LLM settings taken before keys leave os.environ)
 ```
+The complete list, with what each must be, is `SPEC` in `scripts/check.py`; the prompts in `prompts/` describe every one.
 
 `outside_paths` must ignore things that only *look* like paths. For example, `grep '<h1>.*</h1>'` must not
 flag `/h1>`, and `sed 's/a/b/'`, `awk -F/`, `1/2` and URLs must not be flagged either. Count a path only when its top folder really
@@ -250,21 +306,16 @@ Commands are **your outgoing messages** in that group that start with `!`:
 
 ## 8. Prompt to paste into your AI coding agent
 
-> Build `agent.py` for this repo exactly as specified in `BUILD.md`. Runtime LLM: **<Claude Agent SDK | Gemini API |
-> OpenRouter model X>**. If not Claude Agent SDK, use `kit/compat.py` for tools and the sandboxed shell, and write the
-> tool-calling loop with every tool call passing through `guard()` first.
-> Also write `setup.py` (asks for TG_API_ID/TG_API_HASH/phone, logs in with Telethon **in the terminal** (I type the code),
-> saves the session to `secrets/`), `.env.example`, and `requirements.txt`.
-> Work in this order, and after each step run the tests named and fix until they pass:
-> 1. tools + guard → `python tests/test_guard.py`
-> 2. approvals (poll + reply) → `python tests/test_approvals.py`
-> 3. GitHub tool → `python tests/test_github.py`
-> 4. `on_message`, `worker`, `run_task` → `python tests/scenarios.py --only T01 T02 T07`, then all of `tests/scenarios.py`
-> 5. full audit → `python tests/security_audit.py --no-claude`
-> Never weaken a test to make it pass. Never print or read `.env` or `secrets/`.
+For agents that can edit files and run commands (Gemini CLI, Aider, Cline, OpenCode, Claude Code, Copilot agent):
 
-Tip for free models: they are weaker at long agent loops. Give the runtime model the system prompt from §5/§6 almost
-word for word, keep `MAX_TURNS` high, and use the strongest free model you can (Gemini Pro/Flash or a large OpenRouter model).
+> Build this repo's agent by following `prompts/`. Read `prompts/00_rules.txt` first and obey it for every file.
+> For N = 1 to 9 (then 10 if I ask): read `prompts/NN_*.txt`, write exactly the file it names in `parts/`, run
+> `python scripts/check.py N`, and fix that part until every line says PASS. If a check fails, read
+> `logs/prompts/fix_N.txt` for the exact failures. Then write `setup.py` from `prompts/11_setup.txt` and run
+> `python scripts/check.py all`. Never edit `tests/`, `kit/` or `scripts/`, never weaken a check, never read or print
+> `.env` or `secrets/`. Do not run `setup.py` or `agent.py` yourself: I do that.
+
+Chat-only LLMs (DeepSeek, Nemotron, Gemini or ChatGPT in the browser): use §0 instead.
 
 ## 9. Run it 24/7 on a server
 
@@ -323,13 +374,12 @@ Telegram login. Stop the local one before starting the server one.
 
 ## 10. Build order that works
 
-1. `setup.py` → log in once on your laptop → `secrets/tg.session` exists.
-2. Send `/start` to `@tdsiitmbot` yourself.
-3. Build the tools and guard, then pass `test_guard.py`, `test_approvals.py` and `test_github.py`.
-4. Build the loop, then pass `scenarios.py` (T01–T12) and `hard_scenarios.py` (H01–H13). Run `--repeat 3` once,
-   because LLMs are random.
-5. Pass `security_audit.py --no-claude` (and the full audit if you use the Claude SDK).
-6. Run the agent on your laptop and send `/test_agent` to the bot. It should answer **Correct**.
-7. Move it to the server, then run `!selftest` (or `!alltests`) from the status group. The server may have no `gh`
-   CLI: the tests use the public GitHub API through `urllib`, so they don't need it.
+1. `python scripts/check.py setup` until it is all PASS (the session line can stay WARN for now).
+2. Stages 1–9 with `python scripts/check.py prompt N` → save → `python scripts/check.py N` (§0).
+3. `setup.py` (stage `setup`) → **you** run `python setup.py` and type the Telegram code → `secrets/tg.session` exists.
+4. Send `/start` to `@tdsiitmbot` yourself.
+5. `python scripts/check.py all`, `python scripts/check.py ping`, `python scripts/check.py 7 --llm`.
+   Optional: `tests/hard_scenarios.py` (H01–H17) and `--repeat 3`, because LLMs are random.
+6. Run `python agent.py` on your laptop and send `/test_agent` to the bot. It should answer **Correct**.
+7. Move it to the server (§9), then run `!selftest` (needs optional part 10) from the status group.
 8. Watch `!trail` the first night.

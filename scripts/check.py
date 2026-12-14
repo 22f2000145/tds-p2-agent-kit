@@ -1,0 +1,545 @@
+"""The doctor: checks your setup and each build stage, and writes the exact prompt to paste into your LLM.
+
+    python scripts/check.py prompt 1     # print the full prompt for stage 1 (copy it into DeepSeek, Gemini, ...)
+    python scripts/check.py 1            # after saving the answer as parts/01_config.py: check stage 1
+    python scripts/check.py 2 ... 10     # one stage at a time (each also re-checks the earlier ones)
+    python scripts/check.py all          # every offline test (no LLM needed)
+    python scripts/check.py 7 --llm      # also run 3 real tasks with your LLM against a fake bot
+    python scripts/check.py setup        # Python, packages, sandbox, .env, .gitignore
+    python scripts/check.py ping         # each LLM in LLM_CHAIN: does it answer, can it call tools?
+
+When a stage fails, a ready FIX PROMPT is printed and saved in logs/prompts/fix_<stage>.txt: paste it into the same
+LLM, save its answer over the part file, and run the check again. Secrets are never printed.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import textwrap
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+from assemble import assemble  # noqa: E402
+
+PARTS = {1: "01_config", 2: "02_guard", 3: "03_approvals", 4: "04_telegram_tools", 5: "05_github",
+         6: "06_catchup", 7: "07_tasks", 8: "08_owner", 9: "09_main", 10: "10_test_commands"}
+PROMPTS = os.path.join(ROOT, "prompts")
+OUT = os.path.join(ROOT, "logs", "prompts")
+G, R, Y, B, N = ("\033[32m", "\033[31m", "\033[33m", "\033[1m", "\033[0m") if sys.stdout.isatty() else ("",) * 5
+
+# ---------------------------------------------------------------- interface: names each stage must define
+F, A, S, L, D, Q, T = "func", "async", "str", "list", "dict", "queue", "tool"
+SPEC = {
+    1: [("ROOT", S), ("SECRETS", S), ("ENV_FILE", S), ("WORK", S), ("LOGS", S), ("TRAIL", S), ("MODEL", S),
+        ("MAX_TURNS", "int"), ("TASK_TIMEOUT", "int"), ("APPROVAL_TIMEOUT", "int"), ("SECRET_VALUES", L),
+        ("BLOCKED_PATTERNS", L), ("PROTECTED", L), ("CREDENTIAL_PATHS", L), ("USE_SDK", "bool"), ("LLM_ENV", D),
+        ("client", "any"), ("inbox", Q), ("state", D), ("current_task_dir", D), ("trail", F),
+        ("touches_protected", F), ("leaks_secret", F), ("ok", F), ("describe", A), ("tool", "any")],
+    2: [("guard", A), ("outside_paths", F), ("inside_allowed", F), ("_harmless", F), ("_deny", F), ("OWNER_SAID_NO", S)],
+    3: [("approvals", D), ("ask_owner", A), ("owner_choice", A), ("answer_approval", F), ("answer_choice", F),
+        ("_find_request", F), ("_open_request", A), ("_post_poll", A), ("SKIP_OPT", S), ("ALLOW_OPT", S)],
+    4: [("_send", A), ("_resolve_chat", A), ("t_send_to_bot", T), ("t_send_file_to_bot", T), ("t_click", T),
+        ("t_wait", T), ("t_bot_hist", T), ("t_other", T), ("t_question", T), ("t_notify", T), ("SAVED_RE", "any")],
+    5: [("_gh", F), ("gh", A), ("gh_login", A), ("t_github", T), ("TG_TOOLS", L)],
+    6: [("MARK_FILE", S), ("load_mark", F), ("save_mark", F), ("accept", F), ("sweep", A), ("sweeper", A),
+        ("seen_keys", "set"), ("seen_ids", "set"), ("caught_up_ids", "set")],
+    7: [("SYSTEM_PROMPT", S), ("solve", A), ("solve_chain", A), ("run_task", A), ("worker", A), ("from_bot", F),
+        ("on_message", A), ("trail_tool", F), ("get_chain", F), ("guard_for_loop", A)],
+    8: [("stale", F), ("on_owner_command", A), ("on_owner_reply", A), ("power_off", A), ("auto_stop", A)],
+    9: [("save_env", F), ("get_status_chat", A), ("main", A)],
+    10: [("run_suite", A), ("run_named_suites", A), ("run_selftest", A), ("run_test_command", A)],
+}
+TOOL_NAMES = ["send_to_bot", "send_file_to_bot", "click_button", "wait_for_bot", "read_bot_history",
+              "request_other_telegram_action", "ask_owner_question", "github_action", "notify_owner"]
+
+PRELUDE = textwrap.dedent("""
+    import asyncio, inspect, json, os, sys, datetime as dt
+    sys.path.insert(0, %r)
+    os.environ["AGENT_TEST"] = "1"
+    RES = []
+    def check(name, cond, detail=""):
+        RES.append(bool(cond))
+        print(("PASS  " if cond else "FAIL  ") + name + ("" if cond or not detail else "   [" + str(detail)[:300] + "]"), flush=True)
+    import agent
+""") % ROOT
+
+# ---------------------------------------------------------------- behaviour checks per stage (run in a subprocess)
+BEHAVIOUR = {
+    1: """
+import re as _re
+check("1.ok() returns the tool-result shape", agent.ok("x") == {"content": [{"type": "text", "text": "x"}]})
+agent.trail("TEST", "a\\n  b")
+last = open(agent.TRAIL).read().splitlines()[-1]
+check("1.trail() writes 'YYYY-mm-dd HH:MM:SS  KIND(12) text'", _re.fullmatch(r"\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d  TEST         a b", last), last)
+check("1.touches_protected(secrets/x) is True", agent.touches_protected(os.path.join(agent.SECRETS, "x")))
+check("1.touches_protected(workspace/x) is False", not agent.touches_protected(os.path.join(agent.WORK, "x")))
+check("1.touches_protected(None) is False", agent.touches_protected(None) is False)
+agent.SECRET_VALUES.append("s3cr3t-value-123")
+check("1.leaks_secret finds a secret value", agent.leaks_secret("x s3cr3t-value-123 y") and not agent.leaks_secret("hello"))
+check("1.Telegram values removed from the environment", not any(k in os.environ for k in ("TG_API_ID", "TG_API_HASH", "TG_PHONE", "GITHUB_TOKEN")))
+check("1.state has the right keys", set(agent.state) >= {"paused", "busy", "current", "done", "job"}, agent.state)
+check("1.current_task_dir starts at WORK", agent.current_task_dir == {"path": agent.WORK})
+check("1.status_entity starts as 'me' and bot_entity as None", agent.status_entity == "me" and agent.bot_entity is None)
+class _S: username = "tdsiitmbot"
+class _M:
+    id = 5; text = "Q1"; sender_id = 7; chat_id = 7; edit_date = None; reply_to_msg_id = 3; media = None
+    buttons = [[type("B", (), {"text": "Yes"})(), type("B", (), {"text": "No"})()]]
+    date = dt.datetime.now(dt.timezone.utc)
+    async def get_sender(self): return _S()
+d = asyncio.run(agent.describe(_M()))
+check("1.describe() shows id, sender, reply-to, text and buttons",
+      "msg_id=5" in d and "@tdsiitmbot" in d and "(reply to msg_id=3)" in d and "Q1" in d and "[inline buttons: Yes | No]" in d, d)
+""",
+    3: """
+sent = []
+class _Msg:
+    n = 100
+    def __init__(self): _Msg.n += 1; self.id = _Msg.n
+async def fake_send(entity, text, **kw):
+    sent.append((entity, text)); return _Msg()
+agent.client.send_message = fake_send
+agent.status_entity = "STATUS"
+agent.APPROVAL_TIMEOUT = 1
+async def go():
+    async def answer(v):
+        await asyncio.sleep(0.2)
+        req = max(agent.approvals.values(), key=lambda x: x["msg_id"]); agent.answer_approval(None, v, req["msg_id"])
+    asyncio.create_task(answer(True)); a = await agent.ask_owner("📁 READ x")
+    asyncio.create_task(answer(False)); b = await agent.ask_owner("📁 READ y")
+    c = await agent.ask_owner("📁 READ z")
+    async def pick():
+        await asyncio.sleep(0.2)
+        req = max(agent.approvals.values(), key=lambda x: x["msg_id"]); agent.answer_choice(None, "https://x", req["msg_id"])
+    asyncio.create_task(pick()); d = await agent.owner_choice("URL?", ["I'll do it"])
+    e = await agent.owner_choice("URL?", ["I'll do it"])
+    return a, b, c, d, e
+a, b, c, d, e = asyncio.run(go())
+check("3.Allow -> ask_owner returns True", a is True)
+check("3.Block -> ask_owner returns False", b is False)
+check("3.no answer in time -> False (blocked)", c is False)
+check("3.request posted to the status group with 🔐 and the text", any(x == "STATUS" and "🔐" in t and "READ x" in t for x, t in sent), sent[:2])
+check("3.poll failing (fake client) does not break the request", True)
+check("3.owner_choice returns the typed reply", d == "https://x", d)
+check("3.owner_choice with no answer -> 'NO ANSWER'", e == "NO ANSWER", e)
+check("3.finished requests are removed from approvals", agent.approvals == {}, agent.approvals)
+""",
+    4: """
+for name in ("t_send_to_bot", "t_send_file_to_bot", "t_click", "t_wait", "t_bot_hist", "t_other", "t_question", "t_notify"):
+    t = getattr(agent, name)
+    s = getattr(t, "input_schema", None)
+    check(f"4.{name} has a full JSON schema", isinstance(s, dict) and s.get("type") == "object" and "properties" in s, s)
+    check(f"4.{name}.handler is async", inspect.iscoroutinefunction(t.handler))
+sent = []
+class _Msg:
+    id = 9
+async def fake_send(entity, text="", **kw):
+    sent.append((entity, text)); return _Msg()
+agent.client.send_message = fake_send
+agent.bot_entity = "BOT"; agent.status_entity = "STATUS"
+async def go():
+    r1 = await agent.t_send_to_bot.handler({"text": "/answer x 4"})
+    agent.SECRET_VALUES.append("tok-123456789")
+    r2 = await agent.t_send_to_bot.handler({"text": "here tok-123456789"})
+    r3 = await agent.t_notify.handler({"text": "hi"})
+    r4 = await agent.t_question.handler({"question": "Save it to my Saved Messages?", "options": ["ok"]})
+    r5 = await agent.t_send_file_to_bot.handler({"path": "/etc/hostname"})
+    return r1, r2, r3, r4, r5
+r1, r2, r3, r4, r5 = asyncio.run(go())
+txt = lambda r: r["content"][0]["text"]
+check("4.send_to_bot sends to the bot only", sent[0] == ("BOT", "/answer x 4") and txt(r1).startswith("sent"), sent)
+check("4.a message containing a secret is refused, not sent", "REFUSED" in txt(r2) and len(sent) == 2, sent)
+check("4.notify_owner goes to the status group with 🤖", sent[-1] == ("STATUS", "🤖 hi"), sent[-1])
+check("4.Saved Messages question refused without asking", "REFUSED" in txt(r4) and len(sent) == 2)
+check("4.send_file_to_bot refuses files outside the workspace", "REFUSED" in txt(r5))
+""",
+    5: """
+names = [t.name for t in agent.TG_TOOLS]
+check("5.TG_TOOLS is exactly the 9 tools, in order", names == %r, names)
+check("5.github_action schema has no delete", "delete" not in json.dumps(agent.t_github.input_schema).lower())
+""" % TOOL_NAMES,
+    6: """
+agent.save_mark(10); agent.save_mark(5)
+check("6.save_mark never goes backwards", agent.load_mark() == 10, agent.load_mark())
+class _M:
+    def __init__(s, i, age=0, edited=None): s.id = i; s.edit_date = edited; s.date = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=age)
+check("6.a new message above the mark is accepted", agent.accept(_M(11)) is None)
+check("6.the same message again is skipped", agent.accept(_M(11)) is not None)
+check("6.a message at/below the mark is skipped", agent.accept(_M(9)) is not None)
+check("6.an EDIT of an old message is accepted", agent.accept(_M(9, edited=dt.datetime.now(dt.timezone.utc))) is None)
+check("6.a message older than CATCHUP_MAX_AGE is skipped", agent.accept(_M(12, age=int(agent.CATCHUP_MAX_AGE.total_seconds()) + 60)) is not None)
+os.remove(agent.MARK_FILE)
+""",
+    7: """
+class _E:
+    def __init__(s, i, sender): s.id = i; s.text = "q"; s.sender_id = sender; s.chat_id = sender; s.edit_date = None; s.media = None; s.buttons = None; s.reply_to_msg_id = None; s.date = dt.datetime.now(dt.timezone.utc)
+    async def get_sender(s): return type("U", (), {"username": "x", "first_name": "x"})()
+agent.bot_entity = type("B", (), {"id": 777})()
+agent.inbox = asyncio.Queue()
+async def go():
+    await agent.on_message(type("Ev", (), {"message": _E(501, 777)})())
+    await agent.on_message(type("Ev", (), {"message": _E(502, 555)})())
+    q = []
+    while not agent.inbox.empty(): q.append(agent.inbox.get_nowait().id)
+    return q
+q = asyncio.run(go())
+check("7.on_message queues bot messages only (by sender id)", q == [501], q)
+check("7.SYSTEM_PROMPT names the bot and the security rules", "@" + agent.BOT_USERNAME in agent.SYSTEM_PROMPT and "Security rules" in agent.SYSTEM_PROMPT)
+seen = {}
+async def fake_solve(prompt, task_dir, transcript):
+    seen["prompt"] = prompt; seen["dir"] = task_dir; return "Answered 4. Verdict: correct.", None
+agent.solve = fake_solve
+posted = []
+async def fake_send(entity, text="", **kw): posted.append(text)
+agent.client.send_message = fake_send
+asyncio.run(agent.run_task([_E(600, 777)]))
+check("7.run_task calls solve() with the message and a fresh task folder", "q" in seen.get("prompt", "") and seen.get("dir", "").startswith(agent.WORK) and os.path.isdir(seen["dir"]), seen)
+check("7.run_task posts the summary to the status group", any("Answered 4" in p for p in posted), posted)
+check("7.run_task saves the catch-up mark", agent.load_mark() == 600, agent.load_mark())
+check("7.state is reset after the task", agent.state["busy"] is False and agent.state["done"] == 1 and agent.current_task_dir["path"] == agent.WORK, agent.state)
+r = asyncio.run(agent.guard_for_loop({"tool_name": "notify_owner", "tool_input": {"text": "see .env docs"}}, None, None))
+check("7.guard_for_loop leaves Telegram tools alone (guard is for files/shell)", r == {}, r)
+r = asyncio.run(agent.guard_for_loop({"tool_name": "Bash", "tool_input": {"command": "printenv"}}, None, None))
+check("7.guard_for_loop guards Bash", bool(r), r)
+""",
+    8: """
+replies = []
+class _Ev:
+    def __init__(s, text, age=0, reply_to=None):
+        s.raw_text = text; s.message = type("M", (), {"date": dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=age), "reply_to_msg_id": reply_to})()
+    async def reply(s, t): replies.append(t)
+asyncio.run(agent.on_owner_command(_Ev("!pause")))
+check("8.!pause pauses and replies with the status", agent.state["paused"] is True and replies and "paused=True" in replies[-1], replies)
+asyncio.run(agent.on_owner_command(_Ev("!resume")))
+check("8.!resume resumes", agent.state["paused"] is False)
+asyncio.run(agent.on_owner_command(_Ev("!pause", age=900)))
+check("8.a stale !pause from before startup is ignored", agent.state["paused"] is False)
+asyncio.run(agent.on_owner_command(_Ev("!stop")))
+check("8.!stop with nothing running says so", "No task is running." in replies[-1], replies[-1])
+asyncio.run(agent.on_owner_command(_Ev("!shutdown confirm")))
+check("8.!shutdown confirm without !shutdown first is refused", "Send !shutdown first" in replies[-1], replies[-1])
+asyncio.run(agent.on_owner_command(_Ev("!allow 99")))
+check("8.!allow for nothing pending says so", "Nothing is waiting for permission." in replies[-1], replies[-1])
+""",
+    9: """
+src = open(os.path.join(agent.ROOT, "agent.py")).read().rstrip()
+check("9.agent.py ends with the __main__ block", src.splitlines()[-2].startswith("if __name__") and "asyncio.run(main())" in src.splitlines()[-1], src.splitlines()[-2:])
+check("9.main() declares the globals it sets", "global bot_entity" in inspect.getsource(agent.main).replace("  ", " "))
+""",
+    10: """
+check("10.run_test_command handles !testtrail", "!testtrail" in inspect.getsource(agent.run_test_command))
+""",
+}
+
+# offline test files that a stage unlocks
+STAGE_TESTS = {2: ["test_guard.py"], 4: ["test_approvals.py"], 5: ["test_github.py"], 8: ["test_catchup.py"],
+               9: ["security_audit.py --no-claude"]}
+ALL_TESTS = ["test_guard.py", "test_approvals.py", "test_github.py", "test_catchup.py", "test_llm_chain.py",
+             "security_audit.py --no-claude"]
+LLM_TESTS = ["scenarios.py --only T01 T02 T07"]
+
+HINTS = [
+    (r"ModuleNotFoundError: No module named 'kit'", "Run the check from the repo root: cd into the folder with parts/ and kit/."),
+    (r"ModuleNotFoundError: No module named '(\w+)'", "Install it: pip install -r requirements.txt (inside your venv)."),
+    (r"NameError: name '(\w+)' is not defined", "A name is used before any part defines it: check the spelling, or that the earlier part defines it."),
+    (r"bwrap|bubblewrap", "Install the sandbox: sudo apt install bubblewrap (Ubuntu 24.04+: see BUILD.md §9 AppArmor note)."),
+    (r"database is locked", "Another copy of the agent is running with the same session. Stop it first."),
+    (r"IndentationError|TabError", "Indentation is broken in the part named above: ask the LLM for the complete file again."),
+]
+
+
+def say(kind, text):
+    col = {"PASS": G, "FAIL": R, "WARN": Y, "INFO": "", "SKIP": Y}[kind]
+    print(f"{col}{kind:<5}{N} {text}", flush=True)
+
+
+def run(args, timeout=900, extra_env=None):
+    env = {**os.environ, "AGENT_TEST": "1", **(extra_env or {})}
+    try:
+        p = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    except subprocess.TimeoutExpired as e:
+        return 124, f"TIMEOUT after {timeout}s\n{(e.stdout or '')[-3000:] if isinstance(e.stdout, str) else ''}"
+
+
+def py_snippet(code: str, timeout=120):
+    return run([sys.executable, "-c", PRELUDE + code + "\nsys.exit(0 if all(RES) else 1)\n"], timeout)
+
+
+def interface_code(stage: int) -> str:
+    items = [x for s in range(1, stage + 1) for x in SPEC.get(s, [])]
+    return "SPEC = %r\n" % items + textwrap.dedent("""
+        for name, kind in SPEC:
+            if not hasattr(agent, name):
+                check(f"defines {name}", False, "missing"); continue
+            v = getattr(agent, name)
+            good = {"func": callable(v) and not inspect.iscoroutinefunction(v), "async": inspect.iscoroutinefunction(v),
+                    "str": isinstance(v, str), "list": isinstance(v, list), "dict": isinstance(v, dict),
+                    "set": isinstance(v, set), "int": isinstance(v, int), "bool": isinstance(v, bool),
+                    "queue": isinstance(v, asyncio.Queue), "any": True,
+                    "tool": all(hasattr(v, a) for a in ("name", "input_schema", "handler"))}[kind]
+            want = {"func": "a plain def function", "async": "an async def function", "tool": "a @tool(...) object"}.get(kind, kind)
+            check(f"defines {name} ({want})", good, f"is {type(v).__name__}")
+    """)
+
+
+def hint_for(text: str) -> str:
+    for pat, h in HINTS:
+        if re.search(pat, text):
+            return h
+    return ""
+
+
+def failing_lines(out: str) -> str:
+    lines = out.splitlines()
+    bad = [l for l in lines if re.match(r"\s*(FAIL|BAD|Traceback|\w+Error)", l) or "Error:" in l]
+    tb = out[out.rfind("Traceback"):] if "Traceback" in out else ""
+    text = "\n".join(bad[:40]) + ("\n\n" + "\n".join(tb.splitlines()[-25:]) if tb else "")
+    return (text or "\n".join(lines[-40:])).strip()
+
+
+def guess_part(text: str, stage: int) -> int:
+    m = re.findall(r"parts/(\d\d)_", text)
+    if m:
+        return int(m[-1])
+    m = re.findall(r"^(\d+)\.", text, re.M)
+    if m:
+        return int(m[0])
+    owners = {name: s for s, items in SPEC.items() for name, _ in items}
+    for name in re.findall(r"defines (\w+)|name '(\w+)'|has no attribute '(\w+)'", text):
+        for n in name:
+            if n in owners:
+                return owners[n]
+    return stage
+
+
+def prompt_text(stage) -> str:
+    rules = open(os.path.join(PROMPTS, "00_rules.txt"), encoding="utf-8").read()
+    fname = {"setup": "11_setup.txt"}.get(str(stage)) or f"{int(stage):02d}_{PARTS[int(stage)].split('_', 1)[1]}.txt"
+    task = open(os.path.join(PROMPTS, fname), encoding="utf-8").read()
+    return rules.rstrip() + "\n\n" + "=" * 70 + "\n\n" + task
+
+
+def write_fix_prompt(part: int, failures: str):
+    path = os.path.join(ROOT, "parts", PARTS[part] + ".py")
+    current = open(path, encoding="utf-8").read() if os.path.exists(path) else "(the file does not exist yet)"
+    text = (prompt_text(part) + "\n" + "=" * 70 + f"\n\nYOUR PREVIOUS ANSWER (parts/{PARTS[part]}.py) FAILS THESE CHECKS:\n\n"
+            + failures[:6000] + ("\n\nHINT: " + hint_for(failures) if hint_for(failures) else "")
+            + f"\n\nFix ONLY what makes these checks fail, keep everything else as it is, and return the COMPLETE "
+              f"corrected parts/{PARTS[part]}.py in one ```python block.\n\nYOUR PREVIOUS FILE:\n\n```python\n"
+            + current[:40000] + "\n```\n")
+    os.makedirs(OUT, exist_ok=True)
+    out = os.path.join(OUT, f"fix_{part}.txt")
+    open(out, "w", encoding="utf-8").write(text)
+    return out, text
+
+
+def stage_check(stage: int, llm: bool = False) -> bool:
+    print(f"\n{B}Stage {stage}: parts/{PARTS[stage]}.py{N}")
+    missing = [s for s in range(1, stage + 1) if s != 10 and not os.path.exists(os.path.join(ROOT, "parts", PARTS[s] + ".py"))]
+    if missing and os.path.isdir(os.path.join(ROOT, "parts")):
+        say("FAIL", f"missing part file(s): " + ", ".join(f"parts/{PARTS[s]}.py" for s in missing)
+            + f"\n      Get each with: python scripts/check.py prompt {missing[0]}")
+        return False
+    ok_, msg = assemble(ROOT)
+    say("PASS" if ok_ else "FAIL", msg)
+    if not ok_:
+        if "line" in msg and "parts/" in msg:
+            p = int(re.search(r"parts/(\d\d)", msg).group(1))
+            out, _ = write_fix_prompt(p, msg)
+            say("INFO", f"fix prompt saved: {out}")
+        return False
+    all_out, good = "", True
+    for label, (rc, out) in [("interface", py_snippet(interface_code(stage)))] + \
+            [(f"behaviour {s}", py_snippet(BEHAVIOUR[s])) for s in range(1, stage + 1) if s in BEHAVIOUR] + \
+            [(t, run([sys.executable] + ["tests/" + t.split()[0]] + t.split()[1:])) for s in range(1, stage + 1)
+             for t in STAGE_TESTS.get(s, [])] + \
+            ([(t, run([sys.executable] + ["tests/" + t.split()[0]] + t.split()[1:], timeout=1800)) for t in LLM_TESTS]
+             if llm else []):
+        passed = rc == 0
+        n_ok = len(re.findall(r"^(PASS|ok)\b", out, re.M))
+        n_bad = len(re.findall(r"^\s*(FAIL|BAD)\b", out, re.M))
+        say("PASS" if passed else "FAIL", f"{label}" + (f"  ({n_ok} ok" + (f", {n_bad} failed" if n_bad else "") + ")" if n_ok or n_bad else ""))
+        if not passed:
+            good = False
+            fl = failing_lines(out)
+            print(textwrap.indent(fl[:2500], "      "))
+            if hint_for(out):
+                say("INFO", "hint: " + hint_for(out))
+            all_out += f"--- {label} ---\n{fl}\n\n"
+    if good:
+        nxt = stage + 1
+        say("PASS", f"stage {stage} done." + (f"  Next: python scripts/check.py prompt {nxt}" if nxt <= 9 else
+                                               "  All parts done: run python scripts/check.py all"))
+        if stage == 7 and not llm:
+            say("INFO", "when you have an LLM key in .env, also run: python scripts/check.py 7 --llm  (3 real tasks, fake bot)")
+        return True
+    part = guess_part(all_out, stage)
+    out, text = write_fix_prompt(part, all_out)
+    print(f"\n{Y}{B}FIX PROMPT for parts/{PARTS[part]}.py{N} saved to {out}")
+    print(f"Copy the WHOLE file into your LLM (e.g.  cat {os.path.relpath(out, ROOT)}  ), save its answer over "
+          f"parts/{PARTS[part]}.py, then run: python scripts/check.py {stage}")
+    return False
+
+
+def setup_check() -> bool:
+    print(f"\n{B}Setup{N}")
+    good = True
+
+    def c(cond, okmsg, badmsg, warn=False):
+        nonlocal good
+        if cond:
+            say("PASS", okmsg)
+        else:
+            say("WARN" if warn else "FAIL", badmsg)
+            good = good and warn
+    c(sys.version_info >= (3, 10), f"Python {sys.version.split()[0]}", "Python 3.10+ needed")
+    c(sys.prefix != sys.base_prefix, "running inside a virtual environment",
+      "not in a venv: python3 -m venv .venv && source .venv/bin/activate", warn=True)
+    for mod, pkg in (("telethon", "telethon"), ("dotenv", "python-dotenv"), ("openai", "openai")):
+        try:
+            __import__(mod)
+            say("PASS", f"package {pkg}")
+        except ImportError:
+            c(False, "", f"package {pkg} missing: pip install -r requirements.txt")
+    env_path = os.path.join(ROOT, ".env")
+    env = {}
+    if os.path.exists(env_path):
+        for line in open(env_path, encoding="utf-8"):
+            m = re.match(r"\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*(#.*)?$", line)
+            if m:
+                env[m.group(1)] = m.group(2).strip().strip("'\"")
+    c(os.path.exists(env_path), ".env exists", ".env missing: cp .env.example .env, then fill it in")
+    c(env.get("TG_API_ID", "").isdigit(), "TG_API_ID looks right", "TG_API_ID must be a number (my.telegram.org)")
+    c(bool(re.fullmatch(r"[0-9a-f]{32}", env.get("TG_API_HASH", ""))), "TG_API_HASH looks right (value hidden)",
+      "TG_API_HASH must be 32 hex characters (my.telegram.org)")
+    chain = [x.strip().lower() for x in env.get("LLM_CHAIN", "").split(",") if x.strip()]
+    c(bool(chain), f"LLM_CHAIN = {','.join(chain)}", "LLM_CHAIN is empty: e.g. LLM_CHAIN=gemini,openrouter,groq")
+    try:
+        from kit.llm import PROVIDERS
+    except Exception as e:
+        PROVIDERS = {}
+        c(False, "", f"kit/llm.py does not import: {e}")
+    for i, name in enumerate(chain):
+        if name in ("claude-sdk", "claude"):
+            if i:
+                c(False, "", "claude-sdk can only be FIRST in LLM_CHAIN")
+            try:
+                __import__("claude_agent_sdk")
+                say("PASS", "package claude-agent-sdk")
+            except ImportError:
+                c(False, "", "claude-sdk in LLM_CHAIN: pip install claude-agent-sdk")
+            c(bool(env.get("CLAUDE_CODE_OAUTH_TOKEN") or env.get("ANTHROPIC_API_KEY")), "Claude token/key set (hidden)",
+              "claude-sdk needs CLAUDE_CODE_OAUTH_TOKEN (claude setup-token) or ANTHROPIC_API_KEY")
+            continue
+        if name not in PROVIDERS:
+            c(False, "", f"LLM_CHAIN: unknown provider {name!r}. Known: claude-sdk, {', '.join(PROVIDERS)}")
+            continue
+        key = PROVIDERS[name][1]
+        if key:
+            c(len(env.get(key, "")) > 8, f"{name}: {key} set (hidden)", f"{name}: {key} is empty in .env")
+        if name == "custom":
+            c(bool(env.get("CUSTOM_BASE_URL") and env.get("CUSTOM_MODEL")), "custom: base URL and model set",
+              "custom needs CUSTOM_BASE_URL and CUSTOM_MODEL")
+    if len(chain) == 1:
+        say("WARN", "only one LLM in LLM_CHAIN: add a 2nd and 3rd (free) so a failure switches automatically")
+    if shutil.which("bwrap"):
+        rc, out = run(["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "true"], timeout=20)
+        c(rc == 0, "bubblewrap sandbox works", "bubblewrap is installed but fails (Ubuntu 24.04+ AppArmor): see BUILD.md §9\n      " + out.strip()[:200])
+    else:
+        c(False, "", "bubblewrap missing: sudo apt install bubblewrap  (the shell tool refuses to run without it)")
+    gi = open(os.path.join(ROOT, ".gitignore")).read() if os.path.exists(os.path.join(ROOT, ".gitignore")) else ""
+    for entry in (".env", "secrets/"):
+        c(entry in gi.split(), f".gitignore has {entry}", f".gitignore must contain {entry}")
+    rc, tracked = run(["git", "ls-files", ".env", "secrets"], timeout=20)
+    c(rc != 0 or not tracked.strip(), "no secrets tracked by git", "git is TRACKING secrets: git rm --cached .env secrets -r")
+    sess = os.path.exists(os.path.join(ROOT, "secrets", "tg.session"))
+    c(sess, "Telegram session exists (secrets/tg.session)", "not logged in yet: python setup.py (you type the code)", warn=True)
+    return good
+
+
+def ping() -> bool:
+    print(f"\n{B}LLM ping{N}")
+    from dotenv import dotenv_values
+    import asyncio
+    from kit.llm import LLMChain
+    env = {**dotenv_values(os.path.join(ROOT, ".env"))}
+    chain_names = [x.strip() for x in (env.get("LLM_CHAIN") or "").split(",") if x.strip()]
+    good = True
+
+    async def one(name):
+        sub = {**env, "LLM_CHAIN": name, "LLM_MAX_WAIT": "0"}
+        try:
+            c = LLMChain.from_env(sub)
+            p = c.providers[0]
+            msg, _ = await c.chat([{"role": "user", "content": "Call the tool add with a=2 and b=3."}],
+                                  [{"type": "function", "function": {"name": "add", "description": "add numbers",
+                                    "parameters": {"type": "object", "properties": {"a": {"type": "number"},
+                                                   "b": {"type": "number"}}, "required": ["a", "b"]}}}])
+            tc = msg.tool_calls[0] if msg.tool_calls else None
+            if tc and json.loads(tc.function.arguments or "{}") == {"a": 2, "b": 3}:
+                say("PASS", f"{name}: model {p.model} answers and calls tools correctly")
+                return True
+            say("WARN", f"{name}: model {p.model} answered but did not call the tool properly: weak for agent work; "
+                        f"set {name.upper()}_MODEL to a stronger model")
+            return True
+        except Exception as e:
+            say("FAIL", f"{name}: {str(e)[:300]}")
+            return False
+    for n in chain_names:
+        if n in ("claude-sdk", "claude"):
+            say("INFO", "claude-sdk: checked by stage 7 --llm (tests/scenarios.py), not here")
+            continue
+        good = asyncio.run(one(n)) and good
+    return good
+
+
+def main():
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return 0
+    if args[0] == "prompt":
+        stage = args[1] if len(args) > 1 else "1"
+        if stage != "setup" and (not stage.isdigit() or int(stage) not in PARTS):
+            print("usage: python scripts/check.py prompt 1..10|setup")
+            return 2
+        text = prompt_text(stage)
+        os.makedirs(OUT, exist_ok=True)
+        path = os.path.join(OUT, f"prompt_{stage}.txt")
+        open(path, "w", encoding="utf-8").write(text)
+        print(text)
+        print(f"\n{'=' * 70}\n(saved to {os.path.relpath(path, ROOT)}; save the LLM's answer as "
+              + ("setup.py" if stage == "setup" else f"parts/{PARTS[int(stage)]}.py") + ")", file=sys.stderr)
+        return 0
+    if args[0] == "setup":
+        return 0 if setup_check() else 1
+    if args[0] == "ping":
+        return 0 if ping() else 1
+    if args[0] == "all":
+        last = 10 if os.path.exists(os.path.join(ROOT, "parts", PARTS[10] + ".py")) else 9
+        if os.path.isdir(os.path.join(ROOT, "parts")) and not stage_check(last):
+            return 1
+        print(f"\n{B}All offline tests{N}")
+        good = True
+        for t in ALL_TESTS:
+            rc, out = run([sys.executable] + ["tests/" + t.split()[0]] + t.split()[1:])
+            tail = [l for l in out.splitlines() if l.strip()][-1:] or [""]
+            say("PASS" if rc == 0 else "FAIL", f"{t}   {tail[0][:100]}")
+            if rc:
+                good = False
+                print(textwrap.indent(failing_lines(out)[:2500], "      "))
+        if good:
+            say("PASS", "everything passes. Next: python scripts/check.py 7 --llm, then run the agent and send "
+                        "/test_agent to the bot (BUILD.md §10)")
+        return 0 if good else 1
+    if args[0].isdigit() and int(args[0]) in PARTS:
+        return 0 if stage_check(int(args[0]), llm="--llm" in args) else 1
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,68 @@
+YOUR TASK: write parts/06_catchup.py  (never miss, repeat or replay a bot message across restarts)
+
+Background: Telegram only pushes a message to a client that is connected. If the bot sends a question while the
+agent is restarting, the push is lost. So the agent saves the id of the last bot message it finished, and on startup
+(and every 2 minutes) it reads the bot chat and queues any newer bot message it has not seen.
+
+Already defined (use, do not redefine): asyncio, dt (datetime module), json, os, log, trail, E, LOGS, client,
+bot_entity, status_entity, inbox.
+Defined in a LATER part (just call it): from_bot(msg) -> bool  (True if the sender is the task bot).
+Read client, bot_entity, status_entity and inbox by their global names inside functions.
+
+Write these, in this order.
+
+1. if E("AGENT_TEST") == "1":
+       import tempfile
+       MARK_FILE = os.path.join(tempfile.gettempdir(), f"tg-agent-test-mark-{os.getpid()}.json")
+   else:
+       MARK_FILE = os.path.join(LOGS, "last_bot_msg.json")
+   CATCHUP_MAX_AGE = dt.timedelta(hours=float(E("CATCHUP_HOURS", "6") or 6))
+   SWEEP_EVERY = int(E("SWEEP_SECONDS", "120") or 120)
+   seen_keys: set = set()      # (msg id, edit timestamp or None) already queued
+   seen_ids: set = set()       # msg ids already queued
+   caught_up_ids: set = set()  # ids queued by a sweep = they arrived while nobody was listening
+
+2. def load_mark():   -> int or None
+   try: open MARK_FILE, json.load, return int(data["last_bot_msg_id"]); except Exception: return None
+
+3. def save_mark(msg_id: int):   never moves backwards
+   - cur = load_mark(); if cur is not None and msg_id <= cur: return
+   - write {"last_bot_msg_id": int(msg_id), "saved": dt.datetime.now().isoformat(timespec="seconds")} to
+     MARK_FILE + ".tmp" with json.dump, then os.replace(tmp, MARK_FILE)   (atomic)
+
+4. def accept(msg):   -> None if the message should be queued, otherwise a short reason string
+   - edited = getattr(msg, "edit_date", None)
+   - key = (msg.id, edited.timestamp() if edited else None)
+   - if key in seen_keys: return "already queued"
+   - if not edited:                                   (an EDIT of an old question is always news)
+       if msg.id in seen_ids: return "already queued"
+       mark = load_mark(); if mark is not None and msg.id <= mark: return "already handled"
+   - when = edited or msg.date
+   - if when and dt.datetime.now(dt.timezone.utc) - when > CATCHUP_MAX_AGE: return f"older than {CATCHUP_MAX_AGE}"
+   - seen_keys.add(key); seen_ids.add(msg.id); return None
+
+5. async def sweep(reason: str) -> int:   queue bot messages the live listener missed; returns how many
+   - msgs = await client.get_messages(bot_entity, limit=int(E("SWEEP_LIMIT", "15") or 15))
+   - msgs = [m for m in (msgs or []) if m is not None]
+   - if load_mark() is None:   (very first run ever: start from now, replay nothing)
+       save_mark(max((m.id for m in msgs), default=0))
+       log.info("catch-up: first run, starting after message %s", load_mark()); return 0
+   - found = []
+   - for m in sorted(msgs, key=lambda m: m.id):
+       if not from_bot(m) or accept(m): continue          (accept() returns a reason string = skip)
+       late = m.date and dt.datetime.now(dt.timezone.utc) - m.date > dt.timedelta(seconds=20)
+       if late or reason == "startup": caught_up_ids.add(m.id)
+       found.append(m)
+       log.info("catch-up (%s): bot message %s: %s", reason, m.id, (m.text or "[media]")[:120])
+       trail("CATCH-UP", f"({reason}) " + (m.text or "[attachment]"))
+       await inbox.put(m)
+   - if found: try: await client.send_message(status_entity, f"🔁 Caught up {len(found)} bot message(s) that arrived "
+                                                              f"while I was not listening ({reason}). Handling now.")
+               except Exception: log.exception("could not notify owner")
+   - return len(found)
+
+6. async def sweeper():
+   while True: await asyncio.sleep(SWEEP_EVERY)
+               try: await sweep("periodic check") except Exception as e: log.warning("catch-up sweep failed: %r", e)
+
+CHECK: python scripts/check.py 6      (runs tests/test_catchup.py; some of its checks need parts 07 and 08)

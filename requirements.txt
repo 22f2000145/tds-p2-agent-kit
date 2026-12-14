@@ -1,6 +1,5 @@
 telethon>=1.46
 python-dotenv
-# pick your runtime LLM:
-# claude-agent-sdk>=0.2.193   # Claude (subscription token or API key)
-# google-genai                 # Gemini API
-# openai                       # OpenRouter / Groq / Ollama (OpenAI-compatible)
+openai>=1.40          # kit/llm.py: Gemini, OpenRouter, Groq, Ollama, Anthropic API, OpenAI (all via one client)
+# only if your chain starts with claude-sdk (Claude subscription token):
+# claude-agent-sdk>=0.2.193

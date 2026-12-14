@@ -164,12 +164,17 @@ async def main():
     check("C12 mark never goes backwards", agent.load_mark() == 600)
 
     # C13 run_task saves the mark and tells Claude a late message may already be answered
-    # (needs a Claude Agent SDK build so the LLM can be faked; other builds: test save_mark in run_task yourself)
-    if not hasattr(agent, "ClaudeSDKClient"):
-        print("SKIP  C13-C15 (not a Claude Agent SDK build)")
+    if hasattr(agent, "solve"):                       # kit builds: the one place the LLM is called
+        async def fake_solve(prompt, task_dir, transcript):
+            FakeClaude.prompts.append(prompt)
+            return "(done)", None
+        agent.solve = fake_solve
+    elif hasattr(agent, "ClaudeSDKClient"):
+        agent.ClaudeSDKClient = FakeClaude
+    else:
+        print("SKIP  C13-C15 (no solve() and no Claude SDK client to replace)")
         return await tail()
     fresh(mark=700)
-    agent.ClaudeSDKClient = FakeClaude
     late = Msg(701, "Q: late question", age=600)
     agent.client.history = [late]
     await agent.sweep("startup")

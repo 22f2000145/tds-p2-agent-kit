@@ -4,8 +4,10 @@ A spec and a ~200-check test suite for building a **safe, always-on Telegram age
 IIT Madras *Tools in Data Science* Project 2 tasks from `@tdsiitmbot` on your own account,
 using **any** AI: Claude, Gemini (free), OpenRouter free models, Groq or a local Ollama model.
 
-This repo contains **no agent code and no keys**. You (or your AI coding agent) build `agent.py` from
-[`BUILD.md`](BUILD.md), drop it in the repo root, and the tests in [`TESTS.md`](TESTS.md) tell you if it is correct and safe.
+This repo contains **no agent code and no keys**. You build `agent.py` with any LLM, free or paid (DeepSeek,
+Nemotron, Gemini, Qwen, Llama, Claude, ChatGPT ...): paste the ready prompts in [`prompts/`](prompts) one at a time, save
+each answer, and run `python scripts/check.py N`. It says PASS, or prints the exact fix prompt to paste next.
+You only check. The agent itself can run on 2–3 LLMs and switches to the next one by itself when one fails.
 
 ## How it works (simple)
 
@@ -47,11 +49,13 @@ or invent a GitHub URL. Every one of those has a test here.
 ```bash
 git clone https://github.com/<you>/<this-repo> my-agent && cd my-agent
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt          # telethon, python-dotenv (+ your LLM SDK)
-cp .env.example .env                     # fill in keys (see BUILD.md §3); never commit .env
-# give BUILD.md + TESTS.md + tests/ to your AI coding agent with the prompt in BUILD.md §8
-python tests/test_guard.py               # then test_approvals, test_github, test_catchup, scenarios, security_audit
+pip install -r requirements.txt
+cp .env.example .env                     # TG_API_ID/HASH, LLM_CHAIN=gemini,openrouter,groq + keys; never commit .env
+python scripts/check.py setup            # fix what it marks FAIL
+python scripts/check.py prompt 1         # paste into your LLM, save the answer as parts/01_config.py
+python scripts/check.py 1                # PASS -> prompt 2 ... ; FAIL -> paste the fix prompt it gives you
 ```
+Full walkthrough: [`BUILD.md` §0](BUILD.md#0-quick-path-paste-save-check).
 
 ## What's inside
 | Path | |
@@ -59,6 +63,10 @@ python tests/test_guard.py               # then test_approvals, test_github, tes
 | [`BUILD.md`](BUILD.md) | Architecture, free/paid stack options, the exact interface the tests need, behaviour + security rules, owner commands, a ready prompt for your AI coding agent, 24/7 server setup |
 | [`TESTS.md`](TESTS.md) | Every test file, every scenario (T01–T12, H01–H13 in the real P2 formats, L01–L12), the security audit sections, running them from Telegram (`!hardtest`, `!alltests`), how to add your own |
 | `tests/` | The test suite (fake Telegram + fake bot; live suite for real web/GitHub) |
+| [`prompts/`](prompts) | `00_rules.txt` + one detailed prompt per part (`01_config` … `10_test_commands`, `11_setup`): every name, message text and rule spelled out, so free models get it right |
+| `scripts/check.py` | The doctor: `setup`, `prompt N`, `N` (check a stage), `all`, `ping` (test each LLM), `7 --llm`; writes a fix prompt on failure |
+| `scripts/assemble.py` | Joins `parts/*.py` into one `agent.py` (check.py runs it for you) |
+| `kit/llm.py` | Runtime LLM layer: `LLM_CHAIN` fallback across Gemini, OpenRouter, Groq, NVIDIA, DeepSeek, Ollama, Anthropic, OpenAI or any OpenAI-compatible server; tool loop; sandboxed basic tools |
 | `kit/compat.py` | For non-Claude builds: SDK-compatible `tool()` decorator, `ok()`, OpenAI-style tool schemas, bubblewrap sandbox runner |
 | `scripts/server.sh` | Laptop-side helper for the server: status, trail, logs, restart, deploy, ssh |
 | `.env.example` | All settings with comments |

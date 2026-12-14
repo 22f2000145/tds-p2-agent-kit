@@ -1,0 +1,24 @@
+YOUR TASK: write setup.py  (a separate script, NOT a part: the one-time Telegram login, run by the student in a
+real terminal)
+
+Rules: Python 3.10+, telethon and python-dotenv only. The student types every code themselves. Never print the API
+hash, the login code, the password or the session.
+
+What it does, in order:
+1. ROOT = folder of this file. Load .env from ROOT with python-dotenv (create an empty .env with mode 600 if missing).
+2. For TG_API_ID, TG_API_HASH, TG_PHONE: if the value is missing in .env, ask with input() and save it into .env
+   (replace or add the KEY=value line, keep all other lines, chmod 600). For TG_API_HASH use getpass.getpass so it is
+   not shown. Explain where to get them: "https://my.telegram.org -> API development tools".
+3. os.makedirs(ROOT/secrets, mode=0o700, exist_ok=True)
+4. client = TelegramClient(os.path.join(ROOT, "secrets", "tg"), int(api_id), api_hash)
+   await client.start(phone=phone)   (Telethon asks for the login code, and the 2FA password if any, in the terminal)
+5. me = await client.get_me(); print(f"Logged in as @{me.username or me.first_name}. Session saved in secrets/.")
+6. Ask the student to open Telegram and press START in @tdsiitmbot (BOT_USERNAME from .env, default tdsiitmbot), then
+   check it with await client.get_entity(...) and print "Bot found: @tdsiitmbot".
+7. Print the next step: "Now run: python agent.py   (only ONE copy may run at a time)".
+8. Disconnect. Wrap it in async def main() and run with asyncio.run(main()) under if __name__ == "__main__".
+9. If the session already exists and is authorized, say so and skip the login.
+
+Also make sure .gitignore contains these lines (add any that are missing): .env  secrets/  logs/  workspace/  *.session
+
+CHECK: python scripts/check.py setup
