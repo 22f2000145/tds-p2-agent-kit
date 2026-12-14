@@ -32,6 +32,8 @@ The agent runs on a small always-on server (for example an AWS free-tier machine
 | The agent crashes | `systemd` (`Restart=always`) starts it again in seconds |
 | The server reboots | The service is `enabled`, so it starts again on boot |
 | The network drops for a moment | Telethon reconnects by itself |
+| A question comes **while the agent is restarting** | Not lost. On startup it reads the bot chat and handles any bot message newer than the last one it finished (saved in `logs/last_bot_msg.json`), and it re-checks the bot chat every 2 minutes as a safety net. It tells you "🔁 Caught up N message(s)" and first checks whether the question is already answered, so it never wastes one of the 3 daily changes |
+| A message would arrive twice (live + catch-up) | Each message is handled once. Messages older than 6 hours and old `!commands` from before the restart are ignored |
 
 You can check it at any time: send `!status` in the status group.
 Run only **one** copy at a time (one Telegram login), so don't start it on your laptop while the server copy is running.
@@ -48,7 +50,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt          # telethon, python-dotenv (+ your LLM SDK)
 cp .env.example .env                     # fill in keys (see BUILD.md §3); never commit .env
 # give BUILD.md + TESTS.md + tests/ to your AI coding agent with the prompt in BUILD.md §8
-python tests/test_guard.py               # then test_approvals, test_github, scenarios, security_audit
+python tests/test_guard.py               # then test_approvals, test_github, test_catchup, scenarios, security_audit
 ```
 
 ## What's inside

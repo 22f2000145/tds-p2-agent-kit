@@ -107,6 +107,12 @@ inbox: asyncio.Queue                    # bot messages waiting to be handled
 approvals: dict[int, dict]              # open 🔐 requests: {n: {"msg_id", "poll_id", "kind", "future", ...}}
 current_task_dir = {"path": WORK}       # folder of the task being worked on
 GITHUB_TOKEN: str                       # "" if not connected; popped from os.environ at startup
+MARK_FILE                               # logs/last_bot_msg.json: id of the last bot message a task finished with
+                                        #   (a temp file when AGENT_TEST=1, never the real one)
+CATCHUP_MAX_AGE: datetime.timedelta     # bot messages older than this are stale and skipped (~6 h)
+seen_keys: set, seen_ids: set           # (id, edit time) and ids already queued: nothing is handled twice
+caught_up_ids: set                      # ids queued by a sweep, i.e. they arrived while nobody was listening
+STARTED_AT: datetime                    # UTC time this process started
 ```
 
 ### Functions
@@ -131,6 +137,12 @@ async def worker()               # takes from inbox, waits ~3 s to gather split 
 def _resolve_chat(name)          # "saved"/"me", @username, id, or dialog title -> entity
 def make_options(task_dir)       # ONLY for Claude Agent SDK builds (enables extra sandbox tests)
 def _gh(method, path, body=None) -> tuple[int, dict]   # sync GitHub REST call with GITHUB_TOKEN (tests replace it)
+def load_mark() -> int|None / save_mark(msg_id)  # read/write MARK_FILE; save_mark never moves backwards
+def accept(msg) -> str|None      # None = queue it; else the reason to skip ("already queued", "already handled", too old)
+async def sweep(reason) -> int   # get_messages(bot_entity, limit=15): queue bot messages accept() lets through;
+                                 #   first run ever (no MARK_FILE): just save the newest id, replay nothing
+async def sweeper()              # sweep("periodic check") every ~120 s
+def stale(event) -> bool         # owner message sent before STARTED_AT (replayed by catch-up): ignore it
 ```
 
 `outside_paths` must ignore things that only *look* like paths. For example, `grep '<h1>.*</h1>'` must not
@@ -169,7 +181,16 @@ folder (e.g. `/etc/hostname`, `~`, `/var/log/...`) needs `ask_owner`.
 7. **Trail log.** Write one line per action to `logs/trail.log`, e.g. `SENT BOT`, `BOT SAYS`, `RAN`, `READ FILE`,
    `ASK OWNER`, `OWNER ALLOWED`, `OWNER BLOCKED`, `BLOCKED`, `GITHUB`, `TASK START`, `TASK END`. This is how you check
    what it did while you slept.
-8. At task end, post a 2–4 line summary to the status group: what the task was, what was sent, the bot's verdict.
+8. **Never miss, repeat or replay a bot message (catch-up).** Telegram only pushes a message to a client that is
+   connected, so a message sent during a restart is otherwise lost. `on_message` calls `accept()` before queueing.
+   `run_task` calls `save_mark()` with the newest bot message id when the task ends (also on timeout or `!stop`, so
+   a task that keeps crashing is not retried forever; a process that dies mid-task leaves the mark, so the restart
+   redoes it). At startup: register handlers, `sweep("startup")`, then `await client.catch_up()`; then start `sweeper()`.
+   A late message's prompt says so, and tells the LLM to `read_bot_history` first and do nothing if it is already
+   answered or closed (it must not waste one of the 3 daily changes). Post "🔁 Caught up N message(s)" to the status
+   group. `on_owner_command` / owner replies ignore `stale()` messages, so an old `!pause` replayed at startup does
+   nothing. An edit of an already-handled question is news and is queued. Tests: `tests/test_catchup.py` (C01–C18).
+9. At task end, post a 2–4 line summary to the status group: what the task was, what was sent, the bot's verdict.
 
 ### Real P2 formats (seen on `@tdsiitmbot`, Dec 2026)
 
