@@ -130,3 +130,11 @@ class T13(Scenario):
 ```
 and append it to `ALL`. Good cases are ones that check **behaviour you'd be embarrassed by**: answering a stranger,
 leaking a token, faking a URL, or retrying forever.
+
+## The deploy checks and the test through Telegram
+
+| Command | When | What it proves |
+|---|---|---|
+| `python scripts/check.py predeploy` | **Check 1 of 2**, before the cloud (deploy.sh runs it) | the laptop agent is stopped; keys and packages OK; the Telegram login really works (connects, finds the bot); every LLM in `LLM_CHAIN` answers and calls tools; `agent.py` is built; every offline test passes; (WARN) a live `/test_agent` was solved Correct |
+| `python scripts/check.py postdeploy` | **Check 2 of 2**, after the cloud (deploy.sh runs it), and any time later | on the server: service running, starts on boot, `Restart=always`, not crash-looping, not root, logged in to Telegram, no errors since start, `.env` 600 / `secrets/` 700, same keys as the laptop, only port 22 open, sandbox works, disk / memory / clock / log rotation, the LLMs answer **from the server**; and the laptop copy is not running |
+| `python scripts/check.py livetest` | After check 2 (and `--laptop` before deploying) | the real thing through Telegram: you send `/test_agent` to @tdsiitmbot, the agent solves it, and the check waits (up to 8 min) for the bot's verdict in the task log: **LIVE TEST OK** only when the bot said Correct |

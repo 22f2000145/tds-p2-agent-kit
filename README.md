@@ -48,12 +48,23 @@ That's all. If the session ends or the agent gets confused, open it again in the
 |---|---|---|
 | Start | Type your computer password for `sudo apt install ...` (only if something is missing) | your password |
 | Keys + login | A **pop-up page opens in your browser**: get the free keys (each box has a "Where do I get this?" link), paste them in, press **Save & test** (✅/❌ per key), then log in to Telegram on the same page (phone → code from the Telegram app) and press **Done** | your keys and code never go into the chat; the AI only sees ✅/❌ |
-| Test | Send `!status` in the new "🤖 TDS P2 Agent" group and `/test_agent` to the bot | it's your Telegram |
-| Deploy | Make a free cloud account and click a few boxes (no card needed on Azure for Students) | your account, your card/email |
+| Test on the laptop | When the AI says "NOW, in Telegram": send `!status` in the new "🤖 TDS P2 Agent" group and `/test_agent` to @tdsiitmbot. The AI waits for the bot's **Correct** | it's your Telegram |
+| Deploy | Make a free cloud account, click a few boxes (no card needed on Azure for Students), tell the AI the server IP and where the key file downloaded | your account, your card/email |
+| Test on the server | Same again: `!status` and `/test_agent`. Now the **cloud** copy answers. The AI waits for **Correct** | it's your Telegram |
 | Always | Say yes or no when it asks permission | you're the boss |
 
 **Never paste passwords, codes or keys into the chat.** A good agent following AGENTS.md will never ask for them:
 it opens the pop-up page instead (`python scripts/keys.py`, only on your computer, closes when you press Done).
+
+### The checks (so nothing breaks silently)
+
+| When | Check | What it proves |
+|---|---|---|
+| Before the cloud | `python scripts/check.py predeploy` → **PRE-DEPLOY OK** | keys work, Telegram login works, LLMs answer, all offline tests pass, the laptop copy is stopped |
+| After the cloud | `python scripts/check.py postdeploy` → **POST-DEPLOY OK** | on the server: running, survives reboot and crash, logged in, keys locked, LLMs answer from there, only port 22 open |
+| Through Telegram | `python scripts/check.py livetest` + you send `/test_agent` → **LIVE TEST OK** | the cloud copy really solves a bot task and the bot says Correct |
+
+The deploy command runs the first two by itself. You can run any of them again later.
 
 ### How long
 
@@ -73,12 +84,11 @@ The steps below are what the AI does in the quick start.
 | 1 | Install the tools on your laptop | 10 min |
 | 2 | Make your own private copy of this repo | 5 min |
 | 3 | Get your keys: Telegram API + 2–3 free LLM keys | 20 min |
-| 4 | Type your keys and log in on the pop-up page | 10 min |
+| 4 | Type your keys and log in to Telegram on the pop-up page | 10 min |
 | 5 | Build the agent: 9 prompts, paste → save → check | 60–90 min |
-| 6 | (Telegram login: done in step 4) | - |
-| 7 | Test it on your laptop with the real bot | 10 min |
-| 8 | Put it online 24/7 for free | 20–30 min |
-| 9 | Daily use, and when P2 is over | - |
+| 6 | Test it through Telegram on your laptop | 10 min |
+| 7 | Check, put it online 24/7 for free, check again, test through Telegram | 30–40 min |
+| 8 | Daily use, and when P2 is over | - |
 
 #### Step 1. Install the tools
 
@@ -180,25 +190,29 @@ again". If one model keeps failing a stage, paste the fix prompt into another mo
 Have an AI coding agent that edits files itself (Gemini CLI, Claude Code, Copilot agent, Aider, Cline)? Give it the
 prompt in [BUILD.md §8](BUILD.md#8-prompt-to-paste-into-your-ai-coding-agent) and it does Step 5 by itself.
 
-#### Step 6. Telegram login
+#### Step 6. Test it through Telegram (on the laptop)
 
-Already done on the keys page (Step 4). If you skipped it: run `python scripts/keys.py` again and use section 4
-(or `python setup.py`, where you type the code in the terminal). The login is saved in `secrets/`: never share or
-commit that folder.
-
-#### Step 7. Test it with the real bot
-
+Terminal 1:
 ```bash
 python agent.py
 ```
 - A private group **"🤖 TDS P2 Agent"** appears in your Telegram: that is where the agent reports and where you give
   commands. Send `!status` there: it answers "🤖 alive …".
-- Send `/test_agent` to @tdsiitmbot yourself (a practice task, 0 marks). The agent solves it and the bot should say
-  **Correct**. The summary appears in your status group.
-- Stop it with **Ctrl+C** before Step 8 (only one copy may run at a time).
 
-#### Step 8. Put it online 24/7 (free)
+Terminal 2:
+```bash
+python scripts/check.py livetest --laptop
+```
+- When it says **NOW**, send `/test_agent` to @tdsiitmbot (a practice task, 0 marks). The agent solves it; the check
+  ends with **LIVE TEST OK** when the bot says **Correct**. The summary also appears in your status group.
+- Stop the agent with **Ctrl+C** in terminal 1 before Step 7 (only one copy may run at a time).
 
+#### Step 7. Put it online 24/7 (free)
+
+**Check 1 of 2** first:
+```bash
+python scripts/check.py predeploy      # must end with PRE-DEPLOY OK
+```
 Pick a platform and follow its page (account, which boxes to click, clean-up):
 
 | Platform | Card? | Page |
@@ -213,20 +227,28 @@ While creating the server, the cloud page gives you a **key file to download** (
 bash scripts/deploy.sh USER@PUBLIC-IP "PATH-OF-THE-DOWNLOADED-KEY"   # USER: ubuntu / azureuser (see the page)
 # e.g.  bash scripts/deploy.sh ubuntu@1.2.3.4 "C:\Users\you\Downloads\tg-agent.pem"
 ```
-It checks everything, installs, starts the agent as a service that restarts by itself and after reboots, and ends
-with **DONE** (or a FAIL line that says what to do: table in [deploy/README.md](deploy/README.md#if-something-fails)).
-Then send `!status` in your status group.
+It runs check 1 again, installs, starts the agent as a service that restarts by itself and after reboots, runs
+**check 2 of 2** (`postdeploy`) on the server, and ends with **DONE** (or a FAIL line that says what to do: table in
+[deploy/README.md](deploy/README.md#if-something-fails)).
+
+Then test the **cloud** copy through Telegram: send `!status` in your status group, and
+```bash
+python scripts/check.py livetest       # when it says NOW: send /test_agent to @tdsiitmbot -> LIVE TEST OK
+```
 
 Prefer an AI to do it? `python scripts/check.py prompt deploy` → give the text to your AI coding agent. You only
 approve steps and tell it the server IP and where the key file downloaded.
 
-#### Step 9. Every day, and when P2 is over
+#### Step 8. Every day, and when P2 is over
 
 ```bash
 bash scripts/deploy.sh status    # is it running? last log lines
 bash scripts/deploy.sh trail     # everything it did, one line per action
 bash scripts/deploy.sh update    # you changed the code: copy it and restart
+python scripts/check.py postdeploy   # full health check of the server, any time
+python scripts/check.py livetest     # real test through Telegram, any time (+ send /test_agent)
 ```
+Changed a key? `python scripts/keys.py`, then `bash scripts/deploy.sh` again (`update` copies code only).
 In Telegram (your status group): `!status` · `!trail` · `!pause` · `!resume` · `!stop` · `!allow N` / `!block N` · `!help`.
 When it asks 🔐 *Permission* or *Question*, tap the poll or reply `allow` / `block` (no answer in 10 min = blocked).
 
@@ -239,7 +261,7 @@ the LLM keys, and in Telegram → Settings → Devices, end the agent's session.
 
 ## How it works (simple)
 
-The agent runs on a small always-on cloud server (free: see Step 8), so it keeps working when your laptop or phone is off.
+The agent runs on a small always-on cloud server (free: see Step 7), so it keeps working when your laptop or phone is off.
 
 1. **Waiting.** When there is no question, the agent just stays logged in to Telegram as you, on one open connection.
    It does not check every minute and it does not refresh. Waiting uses almost no CPU and no LLM usage.
@@ -295,7 +317,7 @@ or invent a GitHub URL. Every one of those has a test here.
 | `scripts/deploy.sh`, `scripts/server_setup.sh` | One-command deploy from the laptop, safe to repeat: checks, copies over SSH, installs, starts an always-restarting service, verifies |
 | [`prompts/`](prompts) | `00_rules.txt` + one detailed prompt per part (`01_config` … `10_test_commands`, `11_setup`) and `12_deploy` (for an AI coding agent that deploys it): every name, message text and rule spelled out, so free models get it right |
 | `scripts/keys.py` | The pop-up page for keys and the Telegram login (browser, or `--terminal`): tests each key, never shows them to the AI |
-| `scripts/check.py` | The doctor: `next` (the one next step: how the AI finds where it is), `setup`, `prompt N`, `N` (check a stage), `all`, `ping` (test each LLM), `7 --llm`; writes a fix prompt on failure |
+| `scripts/check.py` | The doctor: `predeploy` / `postdeploy` (check before and after the cloud), `livetest` (real test through Telegram), `next` (the one next step: how the AI finds where it is), `setup`, `prompt N`, `N` (check a stage), `all`, `ping` (test each LLM), `7 --llm`; writes a fix prompt on failure |
 | `scripts/assemble.py` | Joins `parts/*.py` into one `agent.py` (check.py runs it for you) |
 | `kit/llm.py` | Runtime LLM layer: `LLM_CHAIN` fallback across Gemini, OpenRouter, Groq, NVIDIA, DeepSeek, Ollama, Anthropic, OpenAI or any OpenAI-compatible server; tool loop; sandboxed basic tools |
 | `kit/compat.py` | For non-Claude builds: SDK-compatible `tool()` decorator, `ok()`, OpenAI-style tool schemas, bubblewrap sandbox runner |

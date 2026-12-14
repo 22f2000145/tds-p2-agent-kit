@@ -19,7 +19,7 @@ APT="sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=900 -y -
 sudo -n true 2>/dev/null || fail "this user needs passwordless sudo (cloud images have it by default; use the default login user)"
 [ -f "$APP/agent.py" ] || fail "$APP/agent.py not found: copy the code first (scripts/deploy.sh does it)"
 [ -f "$APP/.env" ] || fail "$APP/.env not found: copy it from your laptop (scripts/deploy.sh does it)"
-[ -f "$APP/secrets/tg.session" ] || fail "$APP/secrets/tg.session not found: run python setup.py on your laptop first, then deploy"
+[ -f "$APP/secrets/tg.session" ] || fail "$APP/secrets/tg.session not found: log in on your laptop first (python scripts/keys.py, section 4), then deploy"
 command -v apt-get >/dev/null || fail "this server is not Ubuntu/Debian. Create the VM again with an UBUNTU 22.04 or 24.04 image"
 ok "user $(whoami), app folder $APP"
 
@@ -110,7 +110,7 @@ PY
 )
 case "$LOGIN" in
   *AUTH_OK*) ok "Telegram login works (${LOGIN##*AUTH_OK })";;
-  *AUTH_NO*) fail "the Telegram session is not logged in. On your laptop: python setup.py, then deploy again";;
+  *AUTH_NO*) fail "the Telegram session is not logged in. On your laptop: python scripts/keys.py (section 4, Telegram login), then deploy again";;
   *) echo "$LOGIN" | tail -5; fail "could not reach Telegram from this server (network/firewall: outbound internet must be open)";;
 esac
 

@@ -6,10 +6,12 @@ turns off. This folder shows how, in plain steps, on 4 free platforms. You can l
 
 ## Before you start (on your laptop)
 
-1. The agent works on your laptop: `python scripts/check.py all` says PASS.
-2. You logged in to Telegram once: `python setup.py` (you typed the code). The file `secrets/tg.session` exists.
-3. Ideally you ran `python agent.py` once and the bot answered `/test_agent` with **Correct**. Then stop it (Ctrl+C).
-4. You have a terminal with `bash` and `ssh`: Linux, macOS, or Windows with **WSL** (Microsoft Store → Ubuntu).
+1. You typed your keys and logged in to Telegram on the keys page (`python scripts/keys.py`).
+2. Ideally you ran `python agent.py` once and the bot answered `/test_agent` with **Correct**. Then stop it (Ctrl+C).
+3. You have a terminal with `bash` and `ssh`: Linux, macOS, or Windows with **WSL** (Microsoft Store → Ubuntu).
+4. **Check 1 of 2:** `python scripts/check.py predeploy` ends with **PRE-DEPLOY OK**. It checks the agent isn't
+   running on the laptop, your keys, that the Telegram login really works, that the LLMs answer, and every offline
+   test. Each FAIL line says what to fix.
 
 ## Pick a platform
 
@@ -40,7 +42,10 @@ None of these needs any open port except SSH (22): the agent only makes outgoing
    # Windows path is fine too:  bash scripts/deploy.sh ubuntu@1.2.3.4 "C:\Users\you\Downloads\tg-agent.pem"
    ```
    The first time, it copies the key into `~/.ssh` with safe permissions and remembers it, so later commands need
-   no path.
+   no path. It runs **check 1** again first, and **check 2 of 2** (`python scripts/check.py postdeploy`) at the end:
+   on the server it proves the agent runs, starts after a reboot, restarts after a crash, is logged in to Telegram,
+   has the same keys as your laptop (locked), the LLMs answer from the server, and only port 22 is open.
+   You can run check 2 any time later too.
    It checks your laptop, copies the agent and your login over the encrypted SSH connection, installs everything,
    starts the agent as a service that restarts by itself and after reboots, and checks that it really runs.
    It ends with `DONE` or with a `FAIL` line that says what to do.
@@ -77,7 +82,7 @@ From Telegram: `!status`, `!trail`, `!pause`, `!resume`, `!stop`.
 | `key file permissions are not 600` | key on a Windows drive (`/mnt/c/...`) | `cp /mnt/c/Users/you/Downloads/key.pem ~/.ssh/ && chmod 600 ~/.ssh/key.pem` |
 | `not Ubuntu/Debian` | wrong image | Delete the VM, create it again with **Ubuntu 22.04 or 24.04** |
 | `sandbox does not work` | very unusual kernel | Use the Ubuntu image of the platform (not a "container" or "app" service) |
-| `Telegram session is not logged in` | login expired or never made | On the laptop: `python setup.py`, then `bash scripts/deploy.sh` again |
+| `Telegram session is not logged in` | login expired or never made | On the laptop: `python scripts/keys.py` (section 4, log in again), then `bash scripts/deploy.sh` again |
 | `could not reach Telegram` | outgoing internet blocked | Make sure the VM has a public IP / internet gateway (default settings do) |
 | `offline tests fail on this laptop` | the agent has a bug | `python scripts/check.py all`, fix, then deploy |
 | `the agent is RUNNING on this laptop` | two copies would fight | Stop it (Ctrl+C) or add `--stop-local` |

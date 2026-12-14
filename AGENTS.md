@@ -28,7 +28,7 @@ continue. Talk to the user in short, simple sentences. One question at a time.
    pressing Start in
    @tdsiitmbot, sending `/test_agent` and `!status` in Telegram, creating cloud accounts, cloud console clicks,
    cloud CLI logins (`gcloud auth login`, `az login`).
-   If your tool supports it, suggest running such commands with a `!` prefix in this chat (e.g. `! python setup.py`)
+   If your tool supports it, suggest running such commands with a `!` prefix in this chat (e.g. `! python scripts/keys.py --terminal`)
    so the output stays visible; otherwise "please run this in a separate terminal".
 3. **Ask yes/no permission before:** installing system packages, creating cloud resources, running
    `scripts/deploy.sh`, rebooting or deleting anything, stopping a running agent.
@@ -100,29 +100,42 @@ on the page (section 4). Never ask for the code in the chat.
 1. `python scripts/check.py all` → PASS.
 2. `python scripts/check.py 7 --llm` → 3 practice tasks with the real LLMs against a fake bot. If some fail,
    read `logs/tasks/*.md` to see why; a model problem → suggest a stronger `<NAME>_MODEL`; a code problem → fix the part.
-3. Live test with the real bot (0 marks): start the agent in the background
+3. Test through Telegram, on the laptop (0 marks): start the agent in the background
    `nohup .venv/bin/python agent.py > logs/run.out 2>&1 &` and wait until `logs/run.out` shows "agent up as".
-   Ask the user to: (a) find the new Telegram group "🤖 TDS P2 Agent" and send `!status` there (reply "🤖 alive …"),
-   (b) send `/test_agent` to @tdsiitmbot. Watch `logs/trail.log` until a "TASK END" line appears (up to 5 min);
-   the bot's verdict should be **Correct**. Then stop it: `pkill -f "agent.py"` and confirm nothing runs.
+   Ask the user to find the new Telegram group "🤖 TDS P2 Agent" and send `!status` there (reply "🤖 alive …").
+   Then run `python scripts/check.py livetest --laptop` (waits up to 8 min: long timeout or background). When it
+   prints "NOW, in Telegram", tell the user to send `/test_agent` to @tdsiitmbot. It must end with **LIVE TEST OK**.
+   Then stop the laptop agent: `pkill -f "agent.py"` and confirm nothing runs.
    If it failed, read `logs/tasks/<latest>.md`, fix, and test again.
 
-## Phase 6: deploy 24/7 for free (20–40 min)
+## Phase 6: deploy 24/7 for free (30–45 min)
 
-Follow `prompts/12_deploy.txt` exactly (`python scripts/check.py prompt deploy`). In short: help the user pick a
-platform (`deploy/README.md`: Azure for Students = no card; Oracle / Google Cloud = free forever; AWS = ~6 months),
-guide the account and server clicks from the platform page (the cloud gives a key file to download), then ask the
-user for the server's **Public IP** and the **path of the downloaded key file** (never its contents), then with permission
-`bash scripts/deploy.sh USER@IP KEYFILE` until it prints **DONE**, then prove it: `bash scripts/deploy.sh status`,
-`!status` in Telegram, a reboot test and a crash test.
+Follow `prompts/12_deploy.txt` exactly (`python scripts/check.py prompt deploy`). The order, never skip a step:
+1. **Check 1 of 2:** `python scripts/check.py predeploy` → **PRE-DEPLOY OK** (laptop: keys, Telegram login works,
+   LLMs answer, all tests pass, the laptop agent is stopped).
+2. Help the user pick a platform (`deploy/README.md`: Azure for Students = no card; Oracle / Google Cloud = free
+   forever; AWS = ~6 months), and guide the account and server clicks from the platform page (the cloud gives a
+   key file to download).
+3. Ask for the server's **Public IP** and the **path of the downloaded key file** (never its contents).
+4. With permission: `bash scripts/deploy.sh USER@IP "KEYFILE"` until it prints **DONE**. It runs check 1 again,
+   copies the agent, your keys and login over SSH, sets up the server, and runs check 2 by itself.
+5. **Check 2 of 2:** `python scripts/check.py postdeploy` → **POST-DEPLOY OK** (server: running, survives reboot
+   and crash, logged in, keys locked and same as the laptop, LLMs answer from the server, only port 22 open).
+6. `!status` in the Telegram status group → "🤖 alive".
+7. **Test through Telegram:** `python scripts/check.py livetest` → the user sends `/test_agent` to @tdsiitmbot →
+   the server copy solves it → **LIVE TEST OK**.
+8. Reboot test and crash test (prompt step 7d/7e), each followed by `python scripts/check.py postdeploy` → OK.
 
 ## Phase 7: hand over (2 min)
 
 Tell the user, in plain words:
-- the agent runs 24/7 on <platform> at <IP>; it restarts by itself and after reboots;
+- the agent runs 24/7 on <platform> at <IP>; it restarts by itself and after reboots; all checks passed
+  (PRE-DEPLOY OK, POST-DEPLOY OK, LIVE TEST OK through Telegram, reboot, crash);
 - in Telegram, status group: `!status`, `!trail`, `!pause`, `!resume`, `!stop`; answer 🔐 requests by tapping the
   poll or replying `allow` / `block` (no answer in 10 min = blocked);
-- from the laptop: `bash scripts/deploy.sh status | trail | logs | update`;
+- from the laptop: `bash scripts/deploy.sh status | trail | logs | update`; health check any time:
+  `python scripts/check.py postdeploy`; real test any time: `python scripts/check.py livetest` (+ `/test_agent`);
+- changed a key? `python scripts/keys.py`, then `bash scripts/deploy.sh` again (`update` copies code only);
 - never run `agent.py` on the laptop again (one copy only);
 - when P2 is over: delete the server (section D of the platform page), revoke the GitHub token and LLM keys, and end
   the session in Telegram → Settings → Devices;

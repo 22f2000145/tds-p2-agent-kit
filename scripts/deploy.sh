@@ -10,6 +10,7 @@
 #   --stop-local    stop an agent running on this laptop first (only ONE copy may run)
 #   --skip-checks   don't run the offline tests before deploying (not recommended)
 #
+# Two checks: before (check.py predeploy, laptop) and after (check.py postdeploy, server).
 # It never prints secrets. .env and secrets/ go only over the encrypted SSH connection to YOUR server.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
@@ -84,29 +85,30 @@ ok "SSH works"
 [ "$CMD" = test-ssh ] && { echo "$HOST" > .server_host; [ -n "$KEY" ] && echo "$KEY" > .server_key; exit 0; }
 
 # ---------------------------------------------------------------- 2. local checks
-echo "== 2. check this laptop"
-[ -f agent.py ] || fail "agent.py not found. Build it first (BUILD.md §0), or run this from the repo folder"
+echo "== 2. check 1 of 2: is this laptop ready? (python scripts/check.py predeploy)"
+[ -f agent.py ] || fail "agent.py not found. Build it first (AGENTS.md phase 3), or run this from the repo folder"
 [ -f requirements.txt ] || fail "requirements.txt missing"
 if [ "$CMD" = deploy ]; then
-  [ -f .env ] || fail ".env missing: cp .env.example .env and fill it in"
-  [ -f secrets/tg.session ] || fail "not logged in to Telegram yet: run  python setup.py  (you type the code), then deploy again"
+  [ -f .env ] || fail "no keys yet: python scripts/keys.py (a page opens; type your keys there), then deploy again"
+  [ -f secrets/tg.session ] || fail "not logged in to Telegram yet: python scripts/keys.py (section 4, Telegram login), then deploy again"
 fi
 PY=python3; [ -x .venv/bin/python ] && PY=.venv/bin/python
-if [ "$SKIP" = 0 ]; then
-  if $PY scripts/check.py all >/tmp/tg-deploy-check.log 2>&1; then ok "offline tests pass"
-  else tail -25 /tmp/tg-deploy-check.log; fail "offline tests fail on this laptop: fix them first (python scripts/check.py all)"; fi
-fi
 LOCAL=$(pgrep -f "python[0-9.]* .*agent\.py" | while read -r p; do [ "$(readlink -f /proc/$p/cwd 2>/dev/null)" = "$ROOT" ] && echo "$p"; done)
 if [ -n "$LOCAL" ]; then
   if [ "$STOP_LOCAL" = 1 ]; then kill $LOCAL; sleep 3; ok "stopped the agent running on this laptop"
   else fail "the agent is RUNNING on this laptop. Only one copy may run with one Telegram login. Stop it (Ctrl+C) or add --stop-local"; fi
+fi
+if [ "$SKIP" = 0 ]; then
+  if [ "$CMD" = deploy ]; then $PY scripts/check.py predeploy 2>&1 | tee /tmp/tg-deploy-check.log
+  else $PY scripts/check.py all 2>&1 | tee /tmp/tg-deploy-check.log; fi
+  [ "${PIPESTATUS[0]}" = 0 ] || fail "check 1 of 2 failed on this laptop: fix the FAIL lines above, then run this again"
 fi
 ok "laptop ready"
 
 # ---------------------------------------------------------------- 3. copy
 echo "== 3. copy files to the server"
 tar czf - --exclude=./.env --exclude=./secrets --exclude=./.venv --exclude=./logs --exclude=./workspace --exclude=./.git \
-    --exclude='*.pem' --exclude=./.server_host --exclude=./.server_key --exclude='__pycache__' . \
+    --exclude='*.pem' --exclude=./.server_host --exclude=./.server_key --exclude=./.live_server_ok --exclude='__pycache__' . \
   | S 'mkdir -p ~/tg-agent && tar xzf - -C ~/tg-agent' || fail "copying the code failed"
 ok "code copied"
 if [ "$CMD" = deploy ]; then
@@ -121,8 +123,15 @@ S 'bash ~/tg-agent/scripts/server_setup.sh' 2>&1 | tee /tmp/tg-deploy-remote.log
 grep -q "DEPLOY OK" /tmp/tg-deploy-remote.log || fail "server setup did not finish. The FAIL line above says why"
 
 echo "$HOST" > .server_host; [ -n "$KEY" ] && echo "$KEY" > .server_key
+
+rm -f .live_server_ok   # a new deploy needs a new live test through Telegram
+# ---------------------------------------------------------------- 5. check 2 of 2: does it really work on the server?
+echo "== 5. check 2 of 2: does it really work on the server? (python scripts/check.py postdeploy)"
+sleep 5
+$PY scripts/check.py postdeploy || fail "check 2 of 2 failed: the FAIL lines above say what to fix, then run this again (it is safe to repeat)"
 echo
 ok "DONE. The agent runs 24/7 on $HOST (it restarts by itself and after reboots)."
 echo "     In Telegram, open your status group and send:  !status"
+echo "     Then the real test through Telegram:  python scripts/check.py livetest   (you send /test_agent to the bot)"
 echo "     From this laptop:  bash scripts/deploy.sh status | logs | trail"
 echo "     Do NOT start agent.py on this laptop any more (one Telegram login = one running copy)."

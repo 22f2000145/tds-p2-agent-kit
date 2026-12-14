@@ -25,7 +25,7 @@ GEM = "AIzaSyFAKEFAKEFAKEFAKEFAKEFAKE12345"
 ORK = "sk-or-v1-fakefakefakefakefakefakefake"
 GH = "ghp_FAKEFAKEFAKEFAKEFAKEFAKEFAKE"
 HASH = "0123456789abcdef0123456789abcdef"
-SECRETS = [GEM, ORK, GH, HASH, "4242", "hunter2pw"]
+SECRETS = [GEM, ORK, GH, HASH, "73519", "hunter2pw"]
 results = []
 
 
@@ -35,7 +35,7 @@ def check(name, cond, detail=""):
 
 
 class FakeClient:
-    """Stands in for telethon.TelegramClient: code 4242, 2-step password hunter2pw."""
+    """Stands in for telethon.TelegramClient: code 73519, 2-step password hunter2pw."""
     authorized = False
 
     def __init__(self, path, api_id, api_hash):
@@ -60,7 +60,7 @@ class FakeClient:
                 raise type("PasswordHashInvalidError", (Exception,), {})()
             FakeClient.authorized = True
             return
-        if code != "4242" or phone_code_hash != "h1":
+        if code != "73519" or phone_code_hash != "h1":
             raise type("PhoneCodeInvalidError", (Exception,), {})()
         raise type("SessionPasswordNeededError", (Exception,), {})()
 
@@ -159,7 +159,7 @@ def main():
         code, s2 = post(url, "/api/tg/start", {"phone": "98765"}, "TOKEN123")
         code, s3 = post(url, "/api/tg/start", {"phone": "+91 98765 43210"}, "TOKEN123")
         code, s4 = post(url, "/api/tg/code", {"code": "1111"}, "TOKEN123")
-        code, s5 = post(url, "/api/tg/code", {"code": "42 42"}, "TOKEN123")
+        code, s5 = post(url, "/api/tg/code", {"code": "735 19"}, "TOKEN123")
         code, s6 = post(url, "/api/tg/password", {"password": "wrong"}, "TOKEN123")
         code, s7 = post(url, "/api/tg/password", {"password": "hunter2pw"}, "TOKEN123")
         check("K12 login: bad phone format is caught before Telegram", s2["state"] == "error" and "+91" in s2["msg"])

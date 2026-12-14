@@ -9,3 +9,4 @@ logs/
 __pycache__/
 .server_host
 .server_key
+.live_server_ok

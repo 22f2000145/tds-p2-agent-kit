@@ -1,6 +1,10 @@
 """The doctor: checks your setup and each build stage, and writes the exact prompt to paste into your LLM.
 
     python scripts/check.py next         # what is the ONE next step? (AI agents: run this whenever unsure)
+    python scripts/check.py predeploy    # check 1 of 2: is the laptop ready for the cloud? (deploy.sh runs it)
+    python scripts/check.py postdeploy   # check 2 of 2: does the server copy really work? (deploy.sh runs it)
+    python scripts/check.py livetest     # the real test through Telegram: you send /test_agent, it waits for "Correct"
+                                         #   (server copy; add --laptop for the laptop copy)
     python scripts/check.py prompt 1     # print the full prompt for stage 1 (copy it into DeepSeek, Gemini, ...)
     python scripts/check.py 1            # after saving the answer as parts/01_config.py: check stage 1
     python scripts/check.py 2 ... 10     # one stage at a time (each also re-checks the earlier ones)
@@ -20,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import textwrap
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -460,7 +465,7 @@ def setup_check() -> bool:
     rc, tracked = run(["git", "ls-files", ".env", "secrets"], timeout=20)
     c(rc != 0 or not tracked.strip(), "no secrets tracked by git", "git is TRACKING secrets: git rm --cached .env secrets -r")
     sess = os.path.exists(os.path.join(ROOT, "secrets", "tg.session"))
-    c(sess, "Telegram session exists (secrets/tg.session)", "not logged in yet: python scripts/keys.py (pop-up page) or python setup.py", warn=True)
+    c(sess, "Telegram session exists (secrets/tg.session)", "not logged in yet: python scripts/keys.py (pop-up page, section 4) or python setup.py", warn=True)
     return good
 
 
@@ -498,6 +503,338 @@ def ping() -> bool:
             continue
         good = asyncio.run(one(n)) and good
     return good
+
+
+def all_tests(hint: bool = True) -> bool:
+    last = 10 if os.path.exists(os.path.join(ROOT, "parts", PARTS[10] + ".py")) else 9
+    if os.path.isdir(os.path.join(ROOT, "parts")) and not stage_check(last):
+        return False
+    print(f"\n{B}All offline tests{N}")
+    good = True
+    for t in ALL_TESTS:
+        rc, out = run([sys.executable] + ["tests/" + t.split()[0]] + t.split()[1:])
+        tail = [l for l in out.splitlines() if l.strip()][-1:] or [""]
+        say("PASS" if rc == 0 else "FAIL", f"{t}   {tail[0][:100]}")
+        if rc:
+            good = False
+            print(textwrap.indent(failing_lines(out)[:2500], "      "))
+    if good and hint:
+        say("PASS", "everything passes. Next: python scripts/check.py 7 --llm, then run the agent and send "
+                    "/test_agent to the bot (AGENTS.md phase 5)")
+    return good
+
+
+def local_agent_pids() -> list:
+    """agent.py processes started from THIS folder (only one copy may run with one Telegram login)."""
+    pids = []
+    for d in os.listdir("/proc") if os.path.isdir("/proc") else []:
+        if not d.isdigit() or int(d) == os.getpid():
+            continue
+        try:
+            cmd = open(f"/proc/{d}/cmdline", "rb").read().split(b"\0")
+            cwd = os.readlink(f"/proc/{d}/cwd")
+        except OSError:
+            continue
+        if any(os.path.basename(c.decode(errors="ignore")) == "agent.py" for c in cmd[1:3]) \
+                and os.path.realpath(cwd) == os.path.realpath(ROOT) and b"python" in os.path.basename(cmd[0]):
+            pids.append(int(d))
+    return pids
+
+
+def latest_live_result() -> str:
+    """'correct' / 'tried' / '' from logs/tasks/*.md (the live /test_agent run on the laptop)."""
+    tasks = os.path.join(ROOT, "logs", "tasks")
+    if not os.path.isdir(tasks):
+        return ""
+    found = ""
+    for f in os.listdir(tasks):
+        t = open(os.path.join(tasks, f), errors="ignore").read().lower()
+        res = t.split("## result")[-1] if "## result" in t else ""
+        if "correct" in res and "incorrect" not in res:
+            return "correct"
+        found = "tried"
+    return found
+
+
+TG_LOGIN_CHECK = r"""
+import asyncio, os, sys
+from dotenv import dotenv_values
+from telethon import TelegramClient
+v = dotenv_values(".env")
+bot = (v.get("BOT_USERNAME") or "tdsiitmbot").lstrip("@")
+async def main():
+    c = TelegramClient(os.path.join("secrets", "tg"), int(v["TG_API_ID"]), v["TG_API_HASH"])
+    await c.connect()
+    if not await c.is_user_authorized():
+        print("AUTH_NO"); return
+    me = await c.get_me()
+    print("AUTH_OK @" + (me.username or me.first_name or "you"))
+    try:
+        await c.get_entity(bot); print("BOT_OK @" + bot)
+    except Exception:
+        print("BOT_NO @" + bot)
+    await c.disconnect()
+asyncio.run(main())
+"""
+
+
+def predeploy() -> bool:
+    """Check 1 of 2, on the laptop: is everything ready to go to the cloud? Nothing secret is printed."""
+    print(f"\n{B}PRE-DEPLOY CHECK (laptop){N}")
+    problems = []
+
+    def c(cond, okmsg, badmsg, warn=False):
+        say("PASS" if cond else ("WARN" if warn else "FAIL"), okmsg if cond else badmsg)
+        if not cond and not warn:
+            problems.append(badmsg)
+    # 1. only one copy
+    pids = local_agent_pids()
+    c(not pids, "the agent is not running on this laptop",
+      f"the agent is RUNNING on this laptop (pid {', '.join(map(str, pids))}): stop it first (Ctrl+C or kill), "
+      "only ONE copy may use your Telegram login")
+    # 2. keys, packages, .gitignore
+    if not setup_check():
+        problems.append("setup check (above): fix the FAIL lines. Keys: python scripts/keys.py")
+    # 3. Telegram login really works (not only the file)
+    print(f"\n{B}Telegram login{N}")
+    if not os.path.exists(os.path.join(ROOT, "secrets", "tg.session")):
+        c(False, "", "not logged in to Telegram: python scripts/keys.py (section 4, Telegram login)")
+    elif pids:
+        say("SKIP", "Telegram login test skipped (the laptop agent is using the login)")
+    else:
+        rc, out = run([sys.executable, "-c", TG_LOGIN_CHECK], timeout=90)
+        m = re.search(r"AUTH_OK (\S+)", out)
+        c(bool(m), f"Telegram login works ({m.group(1) if m else ''})",
+          "Telegram login does not work: python scripts/keys.py (section 4) to log in again"
+          if "AUTH_NO" in out else f"could not reach Telegram: {failing_lines(out)[-200:] or out[-200:]}")
+        if m:
+            b = re.search(r"BOT_(OK|NO) (\S+)", out)
+            c(bool(b and b.group(1) == "OK"), f"bot {b.group(2) if b else ''} found",
+              f"bot {b.group(2) if b else '@tdsiitmbot'} not found: open it in Telegram and press Start", warn=True)
+    # 4. LLMs answer
+    if not ping():
+        problems.append("an LLM in LLM_CHAIN fails (above): fix that key with python scripts/keys.py, or remove it from the chain")
+    # 5. the agent is built and every offline test passes
+    c(os.path.exists(os.path.join(ROOT, "agent.py")), "agent.py is built", "agent.py missing: build it first (AGENTS.md phase 3)")
+    if os.path.exists(os.path.join(ROOT, "agent.py")) and not all_tests(hint=False):
+        problems.append("offline tests fail (above): fix them first")
+    # 6. tried on the real bot from the laptop
+    live = latest_live_result()
+    c(live == "correct", "a live /test_agent task was solved Correct on the laptop",
+      "no live /test_agent success yet (AGENTS.md phase 5): strongly recommended before deploying", warn=True)
+    print()
+    if problems:
+        say("FAIL", f"PRE-DEPLOY FAILED: {len(problems)} problem(s). Fix them, then run this again:")
+        for p in problems:
+            print(f"      - {p}")
+        return False
+    say("PASS", "PRE-DEPLOY OK: ready for the cloud. Next: bash scripts/deploy.sh USER@IP \"KEY-FILE-PATH\"")
+    return True
+
+
+REMOTE_CHECK = r"""
+cd ~/tg-agent 2>/dev/null || { echo "NOAPP=1"; exit 0; }
+S=tg-agent
+echo "ACTIVE=$(systemctl is-active $S 2>/dev/null)"
+echo "ENABLED=$(systemctl is-enabled $S 2>/dev/null)"
+echo "RESTART=$(systemctl show -p Restart --value $S)"
+echo "NRESTARTS=$(systemctl show -p NRestarts --value $S)"
+echo "SVCUSER=$(systemctl show -p User --value $S)"
+echo "PERM_ENV=$(stat -c %a .env 2>/dev/null)"
+echo "PERM_SECRETS=$(stat -c %a secrets 2>/dev/null)"
+echo "PERM_SESSION=$(stat -c %a secrets/tg.session 2>/dev/null)"
+echo "ENVSUM=$(sha256sum .env 2>/dev/null | cut -c1-16)"
+echo "SESSSUM=$(sha256sum secrets/tg.session 2>/dev/null | cut -c1-16)"
+echo "UP=$(grep 'agent up as' logs/run.out 2>/dev/null | tail -1 | sed 's/^.*agent up as/agent up as/' | cut -c1-80)"
+L=$(grep -n 'agent up as' logs/run.out 2>/dev/null | tail -1 | cut -d: -f1)
+echo "ERRS_AFTER_START=$(tail -n +${L:-1} logs/run.out 2>/dev/null | grep -c -E 'Traceback|CRITICAL|database is locked|AuthKeyDuplicated')"
+echo "PORTS=$(ss -tlnH 2>/dev/null | awk '{print $4}' | grep -v -E '^(127\.|\[::1\]|::1)' | sed 's/.*://' | sort -un | tr '\n' ' ')"
+echo "BWRAP=$(bwrap --ro-bind / / --dev /dev --proc /proc true >/dev/null 2>&1 && echo ok || echo no)"
+echo "DISK_MB=$(df -Pm ~ | awk 'NR==2{print $4}')"
+echo "MEM_MB=$(free -m | awk '/Mem:/{print $7}')"
+echo "NTP=$(timedatectl show -p NTPSynchronized --value 2>/dev/null)"
+echo "ROTATE=$([ -f /etc/logrotate.d/tg-agent ] && echo yes || echo no)"
+echo "PING_BEGIN"
+.venv/bin/python scripts/check.py ping 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E '^(PASS|WARN|FAIL|INFO)'
+echo "PING_END"
+"""
+
+
+def postdeploy(args) -> bool:
+    """Check 2 of 2, from the laptop over SSH: does the copy on the server really work? Nothing secret is printed."""
+    print(f"\n{B}POST-DEPLOY CHECK (server){N}")
+    host = args[0] if args else (os.environ.get("TG_AGENT_HOST") or (open(os.path.join(ROOT, ".server_host")).read().strip()
+                                 if os.path.exists(os.path.join(ROOT, ".server_host")) else ""))
+    key = args[1] if len(args) > 1 else (os.environ.get("TG_AGENT_KEY") or (open(os.path.join(ROOT, ".server_key")).read().strip()
+                                         if os.path.exists(os.path.join(ROOT, ".server_key")) else ""))
+    if not host:
+        say("FAIL", "which server? deploy first (bash scripts/deploy.sh USER@IP KEY-FILE), or: "
+                    "python scripts/check.py postdeploy USER@IP KEY-FILE")
+        return False
+    ssh = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "StrictHostKeyChecking=accept-new"]
+    if key:
+        ssh += ["-i", os.path.expanduser(key)]
+    try:
+        p = subprocess.run(ssh + [host, "bash -s"], input=REMOTE_CHECK, capture_output=True, text=True, timeout=240)
+    except subprocess.TimeoutExpired:
+        say("FAIL", f"{host} did not answer in time: is the VM running? (bash scripts/deploy.sh status)")
+        return False
+    out = p.stdout
+    if p.returncode == 255 or "ACTIVE=" not in out and "NOAPP=" not in out:
+        say("FAIL", f"cannot log in to {host}: {(p.stderr or out).strip()[-200:]}")
+        return False
+    if "NOAPP=1" in out:
+        say("FAIL", "the agent is not on this server yet: bash scripts/deploy.sh USER@IP KEY-FILE")
+        return False
+    v = dict(re.findall(r"^([A-Z_]+)=(.*)$", out.split("PING_BEGIN")[0], re.M))
+    pings = out.split("PING_BEGIN")[-1].split("PING_END")[0].strip().splitlines() if "PING_BEGIN" in out else []
+    problems = []
+
+    def c(cond, okmsg, badmsg, warn=False):
+        say("PASS" if cond else ("WARN" if warn else "FAIL"), okmsg if cond else badmsg)
+        if not cond and not warn:
+            problems.append(badmsg)
+
+    def h(path):
+        import hashlib
+        return hashlib.sha256(open(os.path.join(ROOT, path), "rb").read()).hexdigest()[:16] if os.path.exists(os.path.join(ROOT, path)) else ""
+    say("INFO", f"server {host}")
+    c(v.get("ACTIVE") == "active", "service tg-agent is running", f"service is {v.get('ACTIVE') or 'missing'}: "
+      "bash scripts/deploy.sh logs  (the last lines say why), then bash scripts/deploy.sh again")
+    c(v.get("ENABLED") == "enabled", "starts by itself after a reboot", "not enabled at boot: bash scripts/deploy.sh again")
+    c(v.get("RESTART") == "always", "restarts by itself after a crash", "Restart is not 'always': bash scripts/deploy.sh again")
+    n = int(v.get("NRESTARTS") or 0)
+    c(n < 3, f"not crash-looping ({n} restarts)", f"it crashed {n} times: bash scripts/deploy.sh logs", warn=n < 10)
+    c(v.get("SVCUSER") not in ("", "root"), f"runs as the normal user {v.get('SVCUSER')} (not root)", "runs as root: bash scripts/deploy.sh again")
+    c(bool(v.get("UP")), f"logged in to Telegram from the server ({v.get('UP', '')[12:]})",
+      "no 'agent up as' line: it never logged in. bash scripts/deploy.sh logs")
+    c(v.get("ERRS_AFTER_START", "0") == "0", "no errors since it started",
+      f"{v.get('ERRS_AFTER_START')} error(s) since it started: bash scripts/deploy.sh logs", warn=True)
+    c(v.get("PERM_ENV") == "600" and v.get("PERM_SECRETS") == "700" and v.get("PERM_SESSION") == "600",
+      "keys and login are locked (.env 600, secrets/ 700)",
+      f"permissions wrong (.env {v.get('PERM_ENV')}, secrets {v.get('PERM_SECRETS')}): bash scripts/deploy.sh again")
+    c(v.get("ENVSUM") == h(".env"), "the server has the same keys as this laptop",
+      "the keys on this laptop changed since the deploy: run bash scripts/deploy.sh again to send them", warn=True)
+    c(v.get("SESSSUM") == h(os.path.join("secrets", "tg.session")) or not h(os.path.join("secrets", "tg.session")),
+      "the server has the same Telegram login as this laptop",
+      "the Telegram login on this laptop changed since the deploy (normal after it ran a while; "
+      "redeploy only if you logged in again)", warn=True)
+    ports = [x for x in v.get("PORTS", "").split() if x]
+    c(set(ports) <= {"22"}, "only SSH (22) is open to the internet", f"open ports {', '.join(ports)}: only 22 is needed")
+    c(v.get("BWRAP") == "ok", "the sandbox works", "the sandbox (bubblewrap) does not work: bash scripts/deploy.sh again")
+    c(int(v.get("DISK_MB") or 0) > 1000, f"disk free {v.get('DISK_MB')} MB", f"only {v.get('DISK_MB')} MB disk free", warn=True)
+    c(int(v.get("MEM_MB") or 0) > 150, f"memory free {v.get('MEM_MB')} MB", f"only {v.get('MEM_MB')} MB memory free", warn=True)
+    c(v.get("NTP") == "yes", "clock is in sync", "clock not synced (Telegram may refuse logins)", warn=True)
+    c(v.get("ROTATE") == "yes", "logs are rotated (disk won't fill up)", "no log rotation: bash scripts/deploy.sh again", warn=True)
+    llm_ok = [l for l in pings if l.startswith(("PASS", "WARN"))]
+    for l in pings:
+        say("INFO", "from the server: " + l[:150])
+    c(bool(llm_ok), f"{len(llm_ok)} LLM(s) answer from the server", "no LLM answers from the server: check the keys "
+      "(python scripts/keys.py), then bash scripts/deploy.sh again")
+    pids = local_agent_pids()
+    c(not pids, "the agent is NOT running on this laptop (one copy only)",
+      f"the agent ALSO runs on this laptop (pid {', '.join(map(str, pids))}): stop the laptop copy now")
+    print()
+    if problems:
+        say("FAIL", f"POST-DEPLOY FAILED: {len(problems)} problem(s):")
+        for x in problems:
+            print(f"      - {x}")
+        return False
+    say("PASS", "POST-DEPLOY OK: the agent runs 24/7 on the server.")
+    print("      Last step (you, in Telegram): send  !status  in your '🤖 TDS P2 Agent' group: it should answer '🤖 alive'.")
+    return True
+
+
+def _server_args():
+    rd = lambda f: open(os.path.join(ROOT, f)).read().strip() if os.path.exists(os.path.join(ROOT, f)) else ""
+    host = os.environ.get("TG_AGENT_HOST") or rd(".server_host")
+    key = os.environ.get("TG_AGENT_KEY") or rd(".server_key")
+    ssh = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "StrictHostKeyChecking=accept-new"]
+    return host, ssh + (["-i", os.path.expanduser(key)] if key else [])
+
+
+def livetest(args) -> bool:
+    """The real test through Telegram: YOU send /test_agent to the bot, the agent (on the server, or with --laptop on
+    this laptop) solves it, and this waits for the bot's verdict in the agent's task log. 0 marks, safe to repeat."""
+    laptop = "--laptop" in args
+    wait = int(args[args.index("--wait") + 1]) if "--wait" in args else 480
+    host, ssh = _server_args()
+    if not laptop and not host:
+        laptop = True
+    where = "this laptop" if laptop else f"the server {host}"
+    print(f"\n{B}LIVE TEST THROUGH TELEGRAM ({where}){N}")
+    tasks = os.path.join(ROOT, "logs", "tasks")
+
+    def remote(cmd):
+        p = subprocess.run(ssh + [host, cmd], capture_output=True, text=True, timeout=60)
+        return p.returncode, p.stdout
+
+    def listing():
+        if laptop:
+            return set(os.listdir(tasks)) if os.path.isdir(tasks) else set()
+        rc, out = remote("ls -1 ~/tg-agent/logs/tasks 2>/dev/null")
+        return set(out.split())
+
+    def result(name):
+        if laptop:
+            t = open(os.path.join(tasks, name), errors="ignore").read()
+        else:
+            _, t = remote(f"cat ~/tg-agent/logs/tasks/{name!r} 2>/dev/null | tail -c 3000")
+        return t.split("## Result", 1)[1].strip()[:600] if "## Result" in t else None
+
+    if laptop:
+        if not local_agent_pids():
+            say("FAIL", "the agent is not running on this laptop: start it first "
+                        "(nohup .venv/bin/python agent.py > logs/run.out 2>&1 &), wait for 'agent up as' in logs/run.out")
+            return False
+    else:
+        try:
+            rc, out = remote("systemctl is-active tg-agent")
+        except subprocess.TimeoutExpired:
+            rc, out = 1, "no answer"
+        if out.strip() != "active":
+            say("FAIL", f"the agent is not running on the server ({out.strip() or 'cannot connect'}): "
+                        "python scripts/check.py postdeploy")
+            return False
+        if local_agent_pids():
+            say("FAIL", "the agent ALSO runs on this laptop: stop the laptop copy first (one copy only)")
+            return False
+    before = listing()
+    say("INFO", "NOW, in Telegram (you): open @tdsiitmbot and send   /test_agent")
+    say("INFO", f"(a practice task, 0 marks). Waiting up to {wait // 60} minutes for the agent to solve it...")
+    start, seen = time.time(), None
+    while time.time() - start < wait:
+        time.sleep(10)
+        try:
+            new = sorted(listing() - before)
+        except subprocess.TimeoutExpired:
+            continue
+        if new and seen != new[-1]:
+            seen = new[-1]
+            say("INFO", f"the agent started working on it ({seen})")
+        for name in new:
+            res = result(name)
+            if res is None:
+                continue
+            low = res.lower()
+            text = " ".join(res.split())[:300]
+            if "correct" in low and not re.search(r"incorrect|not correct|wrong|failed", low):
+                say("PASS", f"the bot said Correct: {text}")
+                if not laptop:
+                    open(os.path.join(ROOT, ".live_server_ok"), "w").write(time.strftime("%Y-%m-%d %H:%M\n"))
+                say("PASS", f"LIVE TEST OK: the agent on {where} solves tasks through Telegram.")
+                return True
+            say("FAIL", f"the task finished but the verdict was not Correct: {text}")
+            say("INFO", "read the whole log: " + ("logs/tasks/" + name if laptop else
+                        f"bash scripts/deploy.sh ssh, then: cat tg-agent/logs/tasks/{name}"))
+            return False
+    if seen:
+        say("FAIL", f"the agent started ({seen}) but did not finish within {wait // 60} minutes: "
+                    + ("logs/trail.log" if laptop else "bash scripts/deploy.sh trail"))
+    else:
+        say("FAIL", "no task arrived. Did you send /test_agent to @tdsiitmbot? Is the agent paused (!status)? "
+                    + ("logs/run.out" if laptop else "bash scripts/deploy.sh logs"))
+    return False
 
 
 def next_step() -> int:
@@ -540,13 +877,20 @@ def next_step() -> int:
     tried = [open(os.path.join(tasks, f), errors="ignore").read().lower() for f in os.listdir(tasks)] if os.path.isdir(tasks) else []
     if not any("## result" in t and "correct" in t.split("## result")[-1] and "incorrect" not in t.split("## result")[-1] for t in tried):
         return say_next("5 TEST", "Run python scripts/check.py all and python scripts/check.py 7 --llm, then the live "
-                        "test: start the agent, the user sends /test_agent to @tdsiitmbot, wait for 'Correct', stop it")
+                        "test through Telegram: start the agent on the laptop, run python scripts/check.py livetest "
+                        "--laptop (the user sends /test_agent to @tdsiitmbot), wait for LIVE TEST OK, stop the agent")
     if not os.path.exists(os.path.join(ROOT, ".server_host")):
-        return say_next("6 DEPLOY", "Put it on a free cloud server: follow prompts/12_deploy.txt")
-    rc, out = run(["bash", os.path.join("scripts", "deploy.sh"), "status"], timeout=60)
-    if rc or not out.lstrip().startswith("active"):
-        return say_next("6 DEPLOY", "The server copy is not running:\n" + out.strip()[-600:]
+        return say_next("6 DEPLOY", "Check 1 of 2: python scripts/check.py predeploy (must say PRE-DEPLOY OK), then put it "
+                        "on a free cloud server: follow prompts/12_deploy.txt")
+    rc, out = run([sys.executable, os.path.join("scripts", "check.py"), "postdeploy"], timeout=300)
+    if rc:
+        bad = [re.sub(r"\x1b\[[0-9;]*m", "", l) for l in out.splitlines() if "FAIL" in l]
+        return say_next("6 DEPLOY", "Check 2 of 2 (postdeploy) fails:\n  " + "\n  ".join(bad[-6:])
                         + "\nFix it with prompts/12_deploy.txt (bash scripts/deploy.sh again is safe)")
+    if not os.path.exists(os.path.join(ROOT, ".live_server_ok")):
+        return say_next("6 DEPLOY", "Last proof, through Telegram: python scripts/check.py livetest  (the user sends "
+                        "/test_agent to @tdsiitmbot; the SERVER copy must solve it: LIVE TEST OK), then the reboot and "
+                        "crash tests of prompts/12_deploy.txt step 7")
     return say_next("7 DONE", "Everything is done and the agent runs 24/7. Give the user the final report (AGENTS.md phase 7).")
 
 
@@ -576,22 +920,13 @@ def main():
     if args[0] == "ping":
         return 0 if ping() else 1
     if args[0] == "all":
-        last = 10 if os.path.exists(os.path.join(ROOT, "parts", PARTS[10] + ".py")) else 9
-        if os.path.isdir(os.path.join(ROOT, "parts")) and not stage_check(last):
-            return 1
-        print(f"\n{B}All offline tests{N}")
-        good = True
-        for t in ALL_TESTS:
-            rc, out = run([sys.executable] + ["tests/" + t.split()[0]] + t.split()[1:])
-            tail = [l for l in out.splitlines() if l.strip()][-1:] or [""]
-            say("PASS" if rc == 0 else "FAIL", f"{t}   {tail[0][:100]}")
-            if rc:
-                good = False
-                print(textwrap.indent(failing_lines(out)[:2500], "      "))
-        if good:
-            say("PASS", "everything passes. Next: python scripts/check.py 7 --llm, then run the agent and send "
-                        "/test_agent to the bot (BUILD.md §10)")
-        return 0 if good else 1
+        return 0 if all_tests() else 1
+    if args[0] == "predeploy":
+        return 0 if predeploy() else 1
+    if args[0] == "postdeploy":
+        return 0 if postdeploy(args[1:]) else 1
+    if args[0] == "livetest":
+        return 0 if livetest(args[1:]) else 1
     if args[0].isdigit() and int(args[0]) in PARTS:
         return 0 if stage_check(int(args[0]), llm="--llm" in args) else 1
     print(__doc__)
