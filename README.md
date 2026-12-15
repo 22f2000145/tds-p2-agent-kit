@@ -31,7 +31,7 @@ This repo has **no agent code and no keys**: your AI builds your own `agent.py` 
 
 **2. Get this repo and open it in the agent:**
 ```bash
-git clone https://github.com/22f2000145/tds-p2-agent-kit.git my-agent
+git clone https://github.com/Atulpandey1226/tds-p2-agent-kit.git my-agent
 cd my-agent
 gemini            # or: qwen / claude / codex / opencode ... (Copilot: open the folder in VS Code)
 ```
