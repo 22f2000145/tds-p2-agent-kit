@@ -39,6 +39,10 @@ FIELDS = [
      "<code>p2agent</code> → <b>Create application</b>. Copy <b>App api_id</b> (a number)."),
     ("TG_API_HASH", "Telegram API hash", True, True, r"[0-9a-f]{32}",
      "Same page as above: <b>App api_hash</b> (32 letters and digits)."),
+    ("P2_GROUP", "Your P2 group's name", False, False, r"[^\n\r]{1,128}",
+     "Your OWN P2 trio group, exactly as its name shows in Telegram (e.g. <code>TDS Trio 7</code>). Everyone is in a "
+     "different group, so type yours. The agent reads and posts ONLY there (team tasks like Agent Relay: it shares "
+     "your fragment and tags your teammates). It never touches any other group. Leave empty to skip team tasks."),
     ("GEMINI_API_KEY", "Gemini key (main LLM, free)", True, False, r"\S{20,}",
      "<a href='https://aistudio.google.com/apikey' target=_blank>aistudio.google.com</a> → sign in with Google → "
      "<b>Create API key</b> → copy it."),
@@ -55,7 +59,8 @@ FIELDS = [
      "Only if P2 asks for GitHub work. github.com → your photo → <b>Settings</b> → <b>Developer settings</b> → "
      "<b>Personal access tokens</b> → <b>Tokens (classic)</b> → <b>Generate new token (classic)</b> → tick "
      "<code>repo</code>, <code>workflow</code>, <code>gist</code> → expiry after P2 → <b>Generate</b> → copy it. "
-     "The agent asks you before every GitHub change."),
+     "GitHub tasks then run without asking, but only on NEW repos the agent creates (your existing repos are never "
+     "changed). Repos it creates are kept for you to delete; gists are deleted 20 min after it submits."),
 ]
 LLM_KEYS = {"GEMINI_API_KEY": "gemini", "OPENROUTER_API_KEY": "openrouter", "GROQ_API_KEY": "groq",
             "NVIDIA_API_KEY": "nvidia", "DEEPSEEK_API_KEY": "deepseek"}
@@ -399,7 +404,7 @@ api('state').then(draw);api('tg/status').then(show);
 
 
 def make_handler(app: App, token: str, port_box: list, stop: threading.Event):
-    fields = [[k, html.escape(lab), sec, req, help_, "tg" if k.startswith("TG_") else "gh" if k.startswith("GITHUB")
+    fields = [[k, html.escape(lab), sec, req, help_, "tg" if k.startswith("TG_") or k == "P2_GROUP" else "gh" if k.startswith("GITHUB")
                else "llm" if k in ("GEMINI_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY") else "llm2"]
               for k, lab, sec, req, _rx, help_ in FIELDS]
 

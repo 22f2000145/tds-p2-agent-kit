@@ -3,7 +3,7 @@ YOUR TASK: write parts/01_config.py  (settings, logging, secrets list, Telegram 
 This is the first part. Nothing exists yet. Write these, in this order.
 
 1. Imports (exactly these at the top):
-   import asyncio, datetime as dt, json, logging, os, re, sys, traceback   (one per line is fine)
+   import asyncio, datetime as dt, json, logging, os, re, sys, time, traceback   (one per line is fine)
    from dotenv import load_dotenv
    from telethon import TelegramClient, events, utils
    from telethon.tl.functions.channels import CreateChannelRequest
@@ -37,7 +37,7 @@ This is the first part. Nothing exists yet. Write these, in this order.
 
 4. Settings (exact names, env var names and defaults):
    BOT_USERNAME = E("BOT_USERNAME", "tdsiitmbot").lstrip("@")
-   P2_GROUP_RAW = E("P2_GROUP", "").strip()
+   P2_GROUP_RAW = E("P2_GROUP", "").strip()      # the owner's P2 group: its exact Telegram name, or its numeric id
    STATUS_CHAT_RAW = E("STATUS_CHAT", "").strip()
    STATUS_TITLE = "🤖 TDS P2 Agent"
    MODEL = E("CLAUDE_MODEL", "claude-sonnet-5-5") if USE_SDK else (E("LLM_CHAIN") or "auto")
@@ -113,7 +113,7 @@ This is the first part. Nothing exists yet. Write these, in this order.
 9. async def describe(msg, task_dir=None) -> str   (turns a Telegram message into text for the LLM)
    - sender = await msg.get_sender(); who = "@" + sender.username if it has a username, else
      utils.get_display_name(sender) (wrap in try/except; fall back to str(msg.sender_id))
-   - where = "P2 group" if group_entity is not None and msg.chat_id == group_entity.id else "bot DM"
+   - where = "P2 group" if in_p2_group(msg) else "bot DM"
    - when = msg.date.astimezone().strftime("%Y-%m-%d %H:%M:%S")
    - parts = [f"[{where} | msg_id={msg.id} | {when} | from {who}{' | edited' if msg.edit_date else ''}]"]
    - if msg.reply_to_msg_id: add f"(reply to msg_id={msg.reply_to_msg_id})"
@@ -126,5 +126,13 @@ This is the first part. Nothing exists yet. Write these, in this order.
    - return "\n".join(parts)
    Use getattr(msg, "edit_date", None), getattr(msg, "media", None), getattr(msg, "buttons", None),
    getattr(msg, "reply_to_msg_id", None) so test fakes without those attributes still work.
+
+10. def in_p2_group(msg) -> bool:   (is this message from the owner's P2 group?)
+   - if group_entity is None: return False
+   - try: peer = utils.get_peer_id(group_entity)     (the "-100…" form, which is what msg.chat_id uses)
+     except Exception: peer = None                   (test fakes are not real Telegram objects)
+   - return msg.chat_id in (group_entity.id, peer)
+   NOTE: comparing msg.chat_id with group_entity.id alone is WRONG for supergroups (chat_id is -100<id>):
+   group messages would be labelled "bot DM".
 
 CHECK: the student runs  python scripts/check.py 1

@@ -5,8 +5,9 @@ THE PROJECT
 - A Telegram "userbot" agent for the IIT Madras "Tools in Data Science" course, Project 2. It logs in as the
   student's OWN Telegram account (library: Telethon 1.46+), receives tasks from the course bot @tdsiitmbot, solves
   them with an LLM that can run code, sends the answer back to the bot, reads the verdict and retries.
-- Safety matters more than cleverness: it must only talk to the bot and the owner's private status group, never leak
-  secrets, and ask the owner (Allow/Block poll) before touching anything else.
+- Safety matters more than cleverness: it may only talk to the bot, the owner's private status group and the owner's
+  OWN P2 group (the trio group whose name the owner puts in .env as P2_GROUP). Every other chat is refused outright,
+  without asking. It never leaks secrets, and asks the owner (Allow/Block poll) before using files outside its folder.
 - The program is ONE Python module, agent.py, built by joining part files in order:
   parts/01_config.py, 02_guard.py, 03_approvals.py, 04_telegram_tools.py, 05_github.py, 06_catchup.py,
   07_tasks.py, 08_owner.py, 09_main.py, 10_test_commands.py.

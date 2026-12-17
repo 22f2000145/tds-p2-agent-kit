@@ -61,7 +61,9 @@ continue. Talk to the user in short, simple sentences. One question at a time.
 ## Phase 2: keys and Telegram login (15–20 min, the user types, on a pop-up page)
 
 1. Tell the user: "A page will open in your browser. Type your keys there, not in this chat. Each box has a
-   'Where do I get this?' link. Then log in to Telegram on the same page (section 4) and press Done."
+   'Where do I get this?' link. Also type YOUR P2 group's name exactly as Telegram shows it (everyone's group is
+   different; the agent will read and post only there). Then log in to Telegram on the same page (section 4) and
+   press Done."
 2. Run `python scripts/keys.py` and **wait** (it can take 15–20 minutes; use a long timeout or run it in the
    background and watch its output). It prints a link: if no browser opened by itself, give the user that link
    (it only works on this computer). It ends with one line: `KEYS DONE · telegram api: ok · llms: ... · login: ok`.
@@ -126,7 +128,9 @@ Follow `prompts/12_deploy.txt` exactly (`python scripts/check.py prompt deploy`)
    a) send `!status` in the "🤖 TDS P2 Agent" group → "🤖 alive";
    b) start `python scripts/check.py livetest` (it watches the server's logs), then tell them: send `/test_agent`
       to @tdsiitmbot → it must end with **LIVE TEST OK** (the server copy solved it, the bot said Correct);
-   c) send `!alltests` in the group (20–40 min; answer the few 🧪 Allow/Block questions as each one says).
+   c) send `!grouptest` in the group → one post in THEIR P2 group tagging their teammates (warn them first: it pings
+      the teammates); the reply must say it posted only in their P2 group;
+   d) send `!alltests` in the group (20–40 min; answer the few 🧪 Allow/Block questions as each one says).
       Results appear in Telegram. You read them from the server's logs: `python scripts/check.py servertests`
       → "N/N passed". Any ❌ → it shows the failing steps; fix, `bash scripts/deploy.sh update`, ask for `!alltests` again.
 7. Reboot test and crash test (prompt step 7d/7e), each followed by `python scripts/check.py postdeploy` → OK.

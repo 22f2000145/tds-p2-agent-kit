@@ -32,6 +32,8 @@ Write these, in this order.
    - "!autostop": reply f"⏹ Server powers off by itself at: {STOP_AT_RAW or 'never'} (IST)"; return
    - "!livetest": trail("OWNER", "!livetest: asking the bot for a practice task"); await _send(bot_entity, "/test_agent");
               reply "🧪 Sent /test_agent to the bot. Watch it work, then type !trail."; return
+   - "!grouptest": reply "🧪 Posting one test message in your P2 group that tags your 2 teammates…";
+              await group_test(); return       (group_test is in part 06)
    - "!perms", "!perms live", "!perms test": read logs/trail.log (if it exists), keep lines matching
               re.compile(r"ASK OWNER|OWNER (ALLOWED|BLOCKED|ANSWERED)|BLOCKED|SENT OTHER|GITHUB|NO ANSWER");
               "!perms test" keeps only lines containing "🧪" or "TEST", "!perms live" only the others;
@@ -56,6 +58,7 @@ Write these, in this order.
               "🧪 Tests (nothing is sent to anyone except /test_agent, 0 marks)\n"
               "!tests · menu: pick which tests to run\n"
               "!livetest · ask the bot for a practice task and solve it\n"
+              "!grouptest · one test post in your P2 group tagging your teammates\n"
               "!selftest · real /test_agent + live checks\n!permtest · permission tests only\n"
               "!scenariotest · 12 classic scenarios\n!hardtest · 17 hard P2 scenarios\n"
               "!alltests (or !fulltest) · everything\n!testtrail · the steps of the last test run\n\n"

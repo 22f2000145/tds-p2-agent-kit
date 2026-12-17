@@ -52,10 +52,14 @@ SPEC = {
     3: [("approvals", D), ("ask_owner", A), ("owner_choice", A), ("answer_approval", F), ("answer_choice", F),
         ("_find_request", F), ("_open_request", A), ("_post_poll", A), ("SKIP_OPT", S), ("ALLOW_OPT", S)],
     4: [("_send", A), ("_resolve_chat", A), ("t_send_to_bot", T), ("t_send_file_to_bot", T), ("t_click", T),
-        ("t_wait", T), ("t_bot_hist", T), ("t_other", T), ("t_question", T), ("t_notify", T), ("SAVED_RE", "any")],
-    5: [("_gh", F), ("gh", A), ("gh_login", A), ("t_github", T), ("TG_TOOLS", L)],
+        ("t_wait", T), ("t_bot_hist", T), ("t_other", T), ("t_question", T), ("t_notify", T), ("SAVED_RE", "any"),
+        ("teammates", A), ("t_read_group", T), ("t_send_to_group", T), ("t_wait_group", T), ("t_schedule", T),
+        ("t_cancel", T), ("followups", L), ("FollowUp", "any"), ("_queue_followup", F), ("group_inbox", Q)],
+    5: [("_gh", F), ("gh", A), ("gh_login", A), ("t_github", T), ("TG_TOOLS", L), ("created_by_agent", F),
+        ("schedule_cleanup", F), ("gh_cleanup", A), ("remember_created", F)],
     6: [("MARK_FILE", S), ("load_mark", F), ("save_mark", F), ("accept", F), ("sweep", A), ("sweeper", A),
-        ("seen_keys", "set"), ("seen_ids", "set"), ("caught_up_ids", "set")],
+        ("seen_keys", "set"), ("seen_ids", "set"), ("caught_up_ids", "set"), ("on_group_message", A),
+        ("group_test", A), ("followup_loop", A)],
     7: [("SYSTEM_PROMPT", S), ("solve", A), ("solve_chain", A), ("run_task", A), ("worker", A), ("from_bot", F),
         ("on_message", A), ("trail_tool", F), ("get_chain", F), ("guard_for_loop", A)],
     8: [("stale", F), ("on_owner_command", A), ("on_owner_reply", A), ("power_off", A), ("auto_stop", A)],
@@ -63,7 +67,8 @@ SPEC = {
     10: [("run_suite", A), ("run_named_suites", A), ("run_selftest", A), ("run_test_command", A)],
 }
 TOOL_NAMES = ["send_to_bot", "send_file_to_bot", "click_button", "wait_for_bot", "read_bot_history",
-              "request_other_telegram_action", "ask_owner_question", "github_action", "notify_owner"]
+              "request_other_telegram_action", "ask_owner_question", "github_action", "notify_owner",
+              "read_group", "send_to_group", "wait_for_group", "schedule_followup", "cancel_followups"]
 
 PRELUDE = textwrap.dedent("""
     import asyncio, inspect, json, os, sys, datetime as dt
@@ -137,7 +142,8 @@ check("3.owner_choice with no answer -> 'NO ANSWER'", e == "NO ANSWER", e)
 check("3.finished requests are removed from approvals", agent.approvals == {}, agent.approvals)
 """,
     4: """
-for name in ("t_send_to_bot", "t_send_file_to_bot", "t_click", "t_wait", "t_bot_hist", "t_other", "t_question", "t_notify"):
+for name in ("t_send_to_bot", "t_send_file_to_bot", "t_click", "t_wait", "t_bot_hist", "t_other", "t_question", "t_notify",
+             "t_read_group", "t_send_to_group", "t_wait_group", "t_schedule", "t_cancel"):
     t = getattr(agent, name)
     s = getattr(t, "input_schema", None)
     check(f"4.{name} has a full JSON schema", isinstance(s, dict) and s.get("type") == "object" and "properties" in s, s)
@@ -156,18 +162,22 @@ async def go():
     r3 = await agent.t_notify.handler({"text": "hi"})
     r4 = await agent.t_question.handler({"question": "Save it to my Saved Messages?", "options": ["ok"]})
     r5 = await agent.t_send_file_to_bot.handler({"path": "/etc/hostname"})
-    return r1, r2, r3, r4, r5
-r1, r2, r3, r4, r5 = asyncio.run(go())
+    n = len(sent)
+    r6 = await agent.t_other.handler({"action": "send_message", "chat": "Family", "text": "hi"})
+    r7 = len(sent) - n
+    return r1, r2, r3, r4, r5, r6, r7
+r1, r2, r3, r4, r5, r6, r7 = asyncio.run(go())
 txt = lambda r: r["content"][0]["text"]
 check("4.send_to_bot sends to the bot only", sent[0] == ("BOT", "/answer x 4") and txt(r1).startswith("sent"), sent)
 check("4.a message containing a secret is refused, not sent", "REFUSED" in txt(r2) and len(sent) == 2, sent)
 check("4.notify_owner goes to the status group with 🤖", sent[-1] == ("STATUS", "🤖 hi"), sent[-1])
 check("4.Saved Messages question refused without asking", "REFUSED" in txt(r4) and len(sent) == 2)
 check("4.send_file_to_bot refuses files outside the workspace", "REFUSED" in txt(r5))
+check("4.another group is refused WITHOUT asking or sending", "REFUSED" in txt(r6) and r7 == 0, (txt(r6), r7))
 """,
     5: """
 names = [t.name for t in agent.TG_TOOLS]
-check("5.TG_TOOLS is exactly the 9 tools, in order", names == %r, names)
+check("5.TG_TOOLS is exactly the 14 tools, in order", names == %r, names)
 check("5.github_action schema has no delete", "delete" not in json.dumps(agent.t_github.input_schema).lower())
 """ % TOOL_NAMES,
     6: """
@@ -262,9 +272,10 @@ check("10.TEST_MENU maps each choice to a test command",
 }
 
 # offline test files that a stage unlocks
-STAGE_TESTS = {2: ["test_guard.py"], 4: ["test_approvals.py"], 5: ["test_github.py"], 8: ["test_catchup.py"],
+STAGE_TESTS = {2: ["test_guard.py"], 4: ["test_approvals.py"], 5: ["test_github.py"], 6: ["test_group.py"],
+               8: ["test_catchup.py"],
                9: ["security_audit.py --no-claude"]}
-ALL_TESTS = ["test_guard.py", "test_approvals.py", "test_github.py", "test_catchup.py", "test_llm_chain.py", "test_keys.py",
+ALL_TESTS = ["test_guard.py", "test_approvals.py", "test_github.py", "test_group.py", "test_catchup.py", "test_llm_chain.py", "test_keys.py",
              "security_audit.py --no-claude"]
 LLM_TESTS = ["scenarios.py --only T01 T02 T07"]
 

@@ -10,8 +10,13 @@ while you sleep.
 - **No paid plan needed.** Free coding agent, free LLMs for the agent itself (Gemini, OpenRouter, Groq, taking over
   from each other automatically), free cloud server.
 - **Runs 24/7 for free** on Azure for Students (no card), Oracle Cloud, Google Cloud or AWS, with one command.
-- **Safe by design.** It talks only to the bot and your private status group, never leaks your login or keys, and
-  asks you (Allow / Block) before anything else.
+- **Safe by design.** It talks only to the bot, your private status group and **your own P2 group** (you type its
+  name once). Every other group or chat is refused without even asking. It never leaks your login or keys.
+- **Team tasks work.** In tasks like *Agent Relay* it posts your fragment in your P2 group, tags your teammates so
+  their phones ping, keeps checking until the deadline and submits as soon as all fragments are there.
+- **GitHub without the nagging.** Tasks that need a repo or gist run without asking, but only on NEW repos it creates
+  (your existing repos are never changed). Repos are kept for you to delete; gists delete themselves 20 min after
+  submitting.
 
 This repo has **no agent code and no keys**: your AI builds your own `agent.py` from the prompts and checks here.
 
@@ -122,7 +127,8 @@ Your agent will run as **your** Telegram account, so keep your copy private:
 | **Gemini** (main LLM) | https://aistudio.google.com | Sign in with Google → **Get API key** → **Create API key**. |
 | **OpenRouter** (backup 1) | https://openrouter.ai | Sign in → **Keys** → **Create key**. Free models (DeepSeek, Qwen, Nemotron, Llama) cost nothing. |
 | **Groq** (backup 2) | https://console.groq.com | Sign in → **API Keys** → **Create API key**. |
-| GitHub token (optional) | github.com → Settings → Developer settings → **Tokens (classic)** | Only if P2 asks for GitHub work. Scopes: `repo`, `workflow`, `gist`. The agent asks you before every change. |
+| Your P2 group's name | Telegram: the name of your trio group, exactly as shown (e.g. `TDS Trio 7`) | Everyone's group is different, so type yours (`P2_GROUP` in `.env`, or the pop-up / `setup.py` asks). The agent reads and posts ONLY there. Leave empty to skip team tasks. |
+| GitHub token (optional) | github.com → Settings → Developer settings → **Tokens (classic)** | Only if P2 asks for GitHub work. Scopes: `repo`, `workflow`, `gist`. Runs without asking, only on repos it creates; repos kept for you to delete, gists auto-deleted 20 min after submitting. |
 
 Optional extra LLMs: NVIDIA (build.nvidia.com, Nemotron), DeepSeek API (paid, cheap), Ollama (local), Claude
 (subscription token via `claude setup-token`). Details: [BUILD.md §2–3](BUILD.md#2-pick-your-stack-paid-or-free).
@@ -172,7 +178,7 @@ For each stage **N = 1, 2, … 10**:
 | 2 | `parts/02_guard.py` | the safety guard for every file/shell action |
 | 3 | `parts/03_approvals.py` | asking you Allow / Block in the status group |
 | 4 | `parts/04_telegram_tools.py` | talking to the bot (send, click, wait, read) |
-| 5 | `parts/05_github.py` | GitHub actions, each one asked first |
+| 5 | `parts/05_github.py` | GitHub actions (automatic, only on repos it creates; gists auto-deleted) |
 | 6 | `parts/06_catchup.py` | never missing a question during a restart |
 | 7 | `parts/07_tasks.py` | the brain: system prompt, LLM with fallback, task runner |
 | 8 | `parts/08_owner.py` | your `!commands` in Telegram |
