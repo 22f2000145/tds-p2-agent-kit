@@ -4,7 +4,7 @@
     python scripts/check.py predeploy    # check 1 of 2: is the laptop ready for the cloud? (deploy.sh runs it)
     python scripts/check.py postdeploy   # check 2 of 2: does the server copy really work? (deploy.sh runs it)
     python scripts/check.py fulltest     # laptop, AUTOMATIC (nothing for you to do): offline tests + a real /test_agent
-                                         #   + 12 scenarios + 17 hard + live suite. 30-60 min, uses the LLMs
+                                         #   + 16 scenarios + 17 hard + live suite. 30-60 min, uses the LLMs
     python scripts/check.py livetest     # server copy: YOU send /test_agent in Telegram, it waits for "Correct"
                                          #   (--laptop: automatic on the laptop, it sends /test_agent itself)
     python scripts/check.py servertests  # read the results of !alltests / !selftest you ran in Telegram on the server
@@ -912,7 +912,7 @@ def livetest_laptop_auto(wait=480) -> bool:
         say("INFO", "the laptop agent is stopped again")
 
 
-SUITE_RUNS = [("12 scenarios (fake bot, real LLM)", ["tests/scenarios.py"]),
+SUITE_RUNS = [("16 scenarios (fake bot, real LLM)", ["tests/scenarios.py"]),
               ("17 hard scenarios (fake bot, real LLM)", ["tests/hard_scenarios.py"]),
               ("live suite L02-L12 (real internet, fake bot)", ["tests/live_suite.py"])]
 

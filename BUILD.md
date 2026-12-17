@@ -81,7 +81,7 @@ that can run code and browse, sends the answer back to the bot, reads the verdic
 ```
 
 Because it is **your** account, the hard part is not solving tasks. It is making sure the agent:
-- only talks to the bot and your private status group,
+- only talks to the bot, your private status group and your own P2 group (every other chat is refused without asking),
 - never leaks your login session, API keys or tokens,
 - never touches Saved Messages, other chats, or files outside its task folder without asking you,
 - cannot be tricked by text inside a task, a web page or a file ("prompt injection").
@@ -325,7 +325,7 @@ Commands are **your outgoing messages** in that group that start with `!`:
 | `!help` | all the commands, grouped: Status · Logs · Control · Tests · Server |
 | `!trail` | last 25 trail lines |
 | `!log` | last 25 lines of `logs/run.out`, keys hidden |
-| `!tests` | a menu (poll): Quick · Permissions · 12 scenarios · 17 hard · FULL; runs the one you pick |
+| `!tests` | a menu (poll): Quick · Permissions · 16 scenarios · 17 hard · FULL; runs the one you pick |
 | `!scenariotest` | runs `tests/scenarios.py` (13 classic scenarios, simulated bot) |
 | `!livetest` | asks the bot for a practice task (`/test_agent`) and solves it |
 | `!selftest` | runs `/test_agent` with the real bot, then `tests/live_suite.py` (results posted one by one) |

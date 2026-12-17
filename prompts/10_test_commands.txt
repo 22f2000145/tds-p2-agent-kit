@@ -68,7 +68,7 @@ Write these, in this order.
         skip -> post "🧪 No tests started." and stop), where
         TEST_MENU = {"⚡ Quick: real /test_agent + live checks (5-10 min)": "!selftest",
                      "🔐 Permissions only (5 min)": "!permtest",
-                     "📋 12 classic scenarios (10-15 min)": "!scenariotest",
+                     "📋 16 classic scenarios (15-20 min)": "!scenariotest",
                      "🔥 17 hard P2 scenarios (15-25 min)": "!hardtest",
                      "✅ FULL: everything (20-40 min)": "!alltests"}
         (define TEST_MENU at module level, before run_test_command)

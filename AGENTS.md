@@ -106,7 +106,7 @@ Never send anything else from the user's account.
    read `logs/tasks/*.md`; a model problem → suggest a stronger `<NAME>_MODEL`; a code problem → fix the part.
 2. `python scripts/check.py fulltest` (30–60 min: run it in the background with a long timeout and read its output).
    It runs, by itself: every offline test; a REAL `/test_agent` round trip (it sends `/test_agent` from the user's
-   account, starts the agent, waits for the bot's "Correct", stops the agent); 12 scenarios; 17 hard scenarios; the
+   account, starts the agent, waits for the bot's "Correct", stops the agent); 16 scenarios; 17 hard scenarios; the
    live suite. It must end with **FULL TEST OK**. Any FAIL → read `logs/testreports/`, `logs/tasks/`,
    `logs/run.out`, fix the part, run it again. Don't ask the user to send anything in Telegram in this phase.
 3. Make sure nothing runs on the laptop afterwards (`pgrep -f agent.py` is empty).

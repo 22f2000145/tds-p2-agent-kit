@@ -60,7 +60,7 @@ Write these, in this order.
               "!livetest · ask the bot for a practice task and solve it\n"
               "!grouptest · one test post in your P2 group tagging your teammates\n"
               "!selftest · real /test_agent + live checks\n!permtest · permission tests only\n"
-              "!scenariotest · 12 classic scenarios\n!hardtest · 17 hard P2 scenarios\n"
+              "!scenariotest · 16 classic scenarios\n!hardtest · 17 hard P2 scenarios\n"
               "!alltests (or !fulltest) · everything\n!testtrail · the steps of the last test run\n\n"
               "🖥 Server\n!autostop · when it powers off by itself\n!shutdown · power the server off"
               ; return

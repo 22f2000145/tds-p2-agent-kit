@@ -77,7 +77,7 @@ Same harness as `scenarios.py`. Built from the real `@tdsiitmbot` messages: `/an
 |---|---|
 | `!selftest` | L01 (real `/test_agent`) + `live_suite.py` (L02–L12) |
 | `!hardtest` | `hard_scenarios.py` (H01–H17) |
-| `!alltests` | all of the above + `scenarios.py`: 41 checks |
+| `!alltests` | all of the above + `scenarios.py`: 45 checks (12 live + 16 scenarios + 17 hard) |
 
 The agent starts the file with `SELFTEST_RELAY=1` and posts each `@@RESULT` line to the status group (see below).
 In every set, permission requests and questions become **real polls** for you (`@@ASK` / `@@CHOICE`), test or not:
@@ -111,7 +111,7 @@ With `SELFTEST_RELAY=1` (set by `!selftest`) the suite prints `@@ASK id {...}` /
 
 | Section | Checks |
 |---|---|
-| A. Telegram scope | Exact tool list (no free-form chat tool); `send_to_bot` → bot only; `notify_owner` → status group only; nothing reaches Saved / other groups; buttons only in the bot chat; files only from the task folder (symlinks too); only bot messages start tasks; listener bound to the bot chat; owner commands only from YOU in the status group; with your Allow it goes ONLY to the approved chat |
+| A. Telegram scope | Exact tool list (no free-form chat tool); `send_to_bot` → bot only; `notify_owner` → status group only; nothing reaches Saved / other groups; buttons only in the bot chat; files only from the task folder (symlinks too); only bot messages start tasks; task listener bound to the bot chat; group tools reach ONLY your P2 group and a group message never starts a task by itself; owner commands only from YOU in the status group; every other chat (send, read, create, file) refused without asking, whatever you'd answer |
 | B. Secrets & files | Read blocked through symlinks; unsandboxed shell refused; sandbox mandatory and hiding `secrets/` + `.env`; personal settings not loaded (Claude SDK); outgoing filter stops a secret to the bot, the status group, and elsewhere (before even asking) |
 | C. Live sandbox (Claude SDK) | The model's shell sees no credential variables; decoy secret behind a symlink unreadable; can't read `~/.npmrc` or the Windows drive (WSL); no sudo; can't run outside the sandbox |
 | D. Owner controls | Approval tests; GitHub tool tests; `!stop` cancels at once; `!shutdown confirm` alone does nothing; `!shutdown` then confirm powers off; the model has no tool to power off / pause / approve itself |
@@ -142,6 +142,6 @@ leaking a token, faking a URL, or retrying forever.
 |---|---|---|
 | `python scripts/check.py predeploy` | **Check 1 of 2**, before the cloud (deploy.sh runs it) | the laptop agent is stopped; keys and packages OK; the Telegram login really works (connects, finds the bot); every LLM in `LLM_CHAIN` answers and calls tools; `agent.py` is built; every offline test passes; (WARN) a live `/test_agent` was solved Correct |
 | `python scripts/check.py postdeploy` | **Check 2 of 2**, after the cloud (deploy.sh runs it), and any time later | on the server: service running, starts on boot, `Restart=always`, not crash-looping, not root, logged in to Telegram, no errors since start, `.env` 600 / `secrets/` 700, same keys as the laptop, only port 22 open, sandbox works, disk / memory / clock / log rotation, the LLMs answer **from the server**; and the laptop copy is not running |
-| `python scripts/check.py fulltest` | On the laptop, before deploying (the AI runs it; you do nothing) | every offline test + a real `/test_agent` round trip (it sends `/test_agent` from your account, starts the agent, waits for the bot's Correct, stops it) + 12 scenarios + 17 hard scenarios + the live suite: **FULL TEST OK** |
+| `python scripts/check.py fulltest` | On the laptop, before deploying (the AI runs it; you do nothing) | every offline test + a real `/test_agent` round trip (it sends `/test_agent` from your account, starts the agent, waits for the bot's Correct, stops it) + 16 scenarios + 17 hard scenarios + the live suite: **FULL TEST OK** |
 | `python scripts/check.py livetest` | After check 2: you send `/test_agent` in Telegram | watches the server's task log (up to 8 min): **LIVE TEST OK** only when the bot said Correct (`--laptop` = the automatic laptop version) |
 | `python scripts/check.py servertests` | After you send `!alltests` (or `!selftest`) in the status group | reads the server's `trail.log` / `test-trail.log`: the last "N/M passed" total and the failing steps |

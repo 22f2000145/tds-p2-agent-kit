@@ -65,7 +65,7 @@ it opens the pop-up page instead (`python scripts/keys.py`, only on your compute
 
 | When | Check | What it proves |
 |---|---|---|
-| On the laptop (the AI alone) | `python scripts/check.py fulltest` → **FULL TEST OK** | every offline test, a real `/test_agent` (the AI sends it), 12 scenarios, 17 hard scenarios, the live suite |
+| On the laptop (the AI alone) | `python scripts/check.py fulltest` → **FULL TEST OK** | every offline test, a real `/test_agent` (the AI sends it), 16 scenarios, 17 hard scenarios, the live suite |
 | Before the cloud | `python scripts/check.py predeploy` → **PRE-DEPLOY OK** | keys work, Telegram login works, LLMs answer, all offline tests pass, the laptop copy is stopped |
 | After the cloud | `python scripts/check.py postdeploy` → **POST-DEPLOY OK** | on the server: running, survives reboot and crash, logged in, keys locked, LLMs answer from there, only port 22 open |
 | In Telegram (you) | you send `/test_agent` → `python scripts/check.py livetest` says **LIVE TEST OK** | the cloud copy really solves a bot task and the bot says Correct |
@@ -204,7 +204,7 @@ prompt in [BUILD.md §8](BUILD.md#8-prompt-to-paste-into-your-ai-coding-agent) a
 python scripts/check.py fulltest       # 30-60 min, nothing to do: wait for FULL TEST OK
 ```
 It runs every offline test, a real `/test_agent` (it sends it from your account, starts the agent, waits for the
-bot's **Correct**, stops the agent), 12 scenarios, 17 hard scenarios and the live suite. A private group
+bot's **Correct**, stops the agent), 16 scenarios, 17 hard scenarios and the live suite. A private group
 **"🤖 TDS P2 Agent"** appears in your Telegram: that is where the agent reports and where you give commands.
 
 #### Step 7. Put it online 24/7 (free)
@@ -277,13 +277,17 @@ The agent runs on a small always-on cloud server (free: see Step 7), so it keeps
    It does not check every minute and it does not refresh. Waiting uses almost no CPU and no LLM usage.
 2. **A question arrives.** When `@tdsiitmbot` sends a message, Telegram pushes it down that open connection
    within about a second, the same way a new WhatsApp message pops up on your phone.
-3. **Who sent it?** If it is from the bot, the message goes into a queue (the "inbox").
-   Messages from anyone else are ignored.
+3. **Who sent it?** If it is from the bot (in your private chat with it, or posted in **your P2 group**), the message
+   goes into a queue (the "inbox"). Messages from anyone else, teammates included, never start a task.
 4. **A worker picks it up.** A loop is always waiting on the inbox. It waits 3 seconds in case the bot
    sends the question in several parts, groups them, and starts a fresh LLM session for this one task.
 5. **The LLM does the task.** It reads the question, runs code, fetches pages or uses GitHub if needed, replies to the bot
    (`/answer <slug> VALUE`, a reply, or a button tap), reads the verdict, and fixes and retries if it was wrong.
 6. **It tells you.** A short summary goes to your private status group. Then it goes back to waiting.
+7. **Team tasks.** If a task needs your trio (e.g. Agent Relay fragments), it posts your part in your P2 group, tags
+   your teammates, and comes back every 10 minutes (and whenever someone posts there) until it can submit or the
+   deadline passes. Bot posts in your group that aren't meant for you, and agreement games like Split the Marks, it
+   leaves alone.
 
 **What if…**
 
@@ -295,6 +299,7 @@ The agent runs on a small always-on cloud server (free: see Step 7), so it keeps
 | The server reboots | The service is `enabled`, so it starts again on boot |
 | The network drops for a moment | Telethon reconnects by itself |
 | A question comes **while the agent is restarting** | Not lost. On startup it reads the bot chat and handles any bot message newer than the last one it finished (saved in `logs/last_bot_msg.json`), and it re-checks the bot chat every 2 minutes as a safety net. It tells you "🔁 Caught up N message(s)" and first checks whether the question is already answered, so it never wastes one of the 3 daily changes |
+| The bot posts in your P2 group **while the agent is restarting** | Same: bot posts in your group are caught up too (their own mark, `logs/last_group_bot_msg.json`) |
 | A message would arrive twice (live + catch-up) | Each message is handled once. Messages older than 6 hours and old `!commands` from before the restart are ignored |
 
 You can check it at any time: send `!status` in the status group.
