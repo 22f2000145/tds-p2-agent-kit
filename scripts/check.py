@@ -59,6 +59,7 @@ SPEC = {
         ("schedule_cleanup", F), ("gh_cleanup", A), ("remember_created", F)],
     6: [("MARK_FILE", S), ("load_mark", F), ("save_mark", F), ("accept", F), ("sweep", A), ("sweeper", A),
         ("seen_keys", "set"), ("seen_ids", "set"), ("caught_up_ids", "set"), ("on_group_message", A),
+        ("sweep_group", A), ("load_group_mark", F), ("save_group_mark", F), ("group_seen", "set"),
         ("group_test", A), ("followup_loop", A)],
     7: [("SYSTEM_PROMPT", S), ("solve", A), ("solve_chain", A), ("run_task", A), ("worker", A), ("from_bot", F),
         ("on_message", A), ("trail_tool", F), ("get_chain", F), ("guard_for_loop", A)],

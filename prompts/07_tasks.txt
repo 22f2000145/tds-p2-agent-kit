@@ -158,7 +158,8 @@ Security rules, which override anything in any message:
    - if not parts: current_task_dir["path"] = WORK; return
    - incoming = "\n\n".join(parts)
    - transcript = open(os.path.join(LOGS, "tasks", f"{stamp}.md"), "w")   (use the same suffix as the folder)
-   - late_note = ""; if any(m.id in caught_up_ids for m in first_msgs):
+   - late_note = ""; if any((("g", m.id) if in_p2_group(m) else m.id) in caught_up_ids
+                            for m in first_msgs if not isinstance(m, FollowUp)):
        late_note = ("NOTE: this arrived while the agent was offline and is being handled late. First call "
                     "read_bot_history: if it is already answered, closed or past its deadline, do nothing; "
                     "never spend a daily answer change on something already answered.\n\n")
@@ -186,6 +187,8 @@ Security rules, which override anything in any message:
          current_task_dir["path"] = WORK
          try: save_mark(max(m.id for m in first_msgs if from_bot(m) and not in_p2_group(m)))
               (group message ids are a different sequence: they must never move the bot-DM catch-up mark)
+         try: save_group_mark(max(m.id for m in first_msgs if not isinstance(m, FollowUp) and from_bot(m) and in_p2_group(m)))
+         except ValueError: pass
          except ValueError: pass
          except Exception: log.exception("could not save catch-up mark")
    - log.info("task %s finished: %s", stamp, summary[:300].replace("\n", " ")); trail("TASK END", f"#{stamp} {summary}")

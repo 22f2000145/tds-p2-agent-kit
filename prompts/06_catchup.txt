@@ -63,16 +63,32 @@ Write these, in this order.
                except Exception: log.exception("could not notify owner")
    - return len(found)
 
-6. async def sweeper():
-   while True: await asyncio.sleep(SWEEP_EVERY)
-               try: await sweep("periodic check") except Exception as e: log.warning("catch-up sweep failed: %r", e)
+6. The same for the bot's posts in the P2 group (group message ids are ANOTHER sequence, so they get their own mark):
+   GROUP_MARK_FILE = os.path.join(LOGS, "last_group_bot_msg.json") if E("AGENT_TEST") != "1" else MARK_FILE.replace(".json", "-group.json")
+   def load_group_mark() / def save_group_mark(msg_id)   exactly like load_mark / save_mark (never goes backwards)
+   async def sweep_group(reason: str) -> int:
+   - if group_entity is None: return 0
+   - msgs = non-None messages of await client.get_messages(group_entity, limit=int(E("SWEEP_LIMIT", "15") or 15))
+   - if load_group_mark() is None: save_group_mark(max(ids, default=0)); return 0     (first run: replay nothing)
+   - for m in sorted by id: skip unless from_bot(m) and m.id > mark and (m.id, None) not in group_seen and
+     m.date not older than CATCHUP_MAX_AGE; then group_seen.add((m.id, None)); caught_up_ids.add(("g", m.id));
+     log + trail("CATCH-UP", f"({reason}) (group) " + text); await inbox.put(m)
+   - if any found: tell the owner f"🔁 Caught up {n} bot post(s) in your P2 group that arrived while I was not
+     listening ({reason}). Handling now."   (try/except)
+   - return how many
 
-7. group_seen: set = set()
+   async def sweeper():
+   while True: await asyncio.sleep(SWEEP_EVERY)
+               try: await sweep("periodic check"); await sweep_group("periodic check")
+               except Exception as e: log.warning("catch-up sweep failed: %r", e)
+
+7. (group_seen must exist before sweep_group: define group_seen: set = set() at the top of this part)
    async def on_group_message(event):   (handler for NEW and EDITED messages in the P2 group)
    - msg = event.message; if msg.sender_id == me.id: return
    - edited = getattr(msg, "edit_date", None)
    - if from_bot(msg) and not edited:     (the REAL bot, checked by numeric id, posted in the P2 group)
-         key = (msg.id, None); if key not in group_seen: group_seen.add(key)
+         key = (msg.id, None); mark = load_group_mark()
+         if key not in group_seen and (mark is None or msg.id > mark): group_seen.add(key)
              trail("BOT SAYS", "(group) " + (msg.text or "[attachment]")); await inbox.put(msg)     (= a task)
      elif not edited: group_inbox.put_nowait(msg); trail("GROUP SAYS", (msg.text or "[attachment]")[:300])
      (teammates' messages and impersonators never start a task; bot EDITS, e.g. a live "Group answers" board,

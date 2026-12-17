@@ -3,7 +3,7 @@ catch up, run forever)
 
 Already defined (use, do not redefine): asyncio, os, sys, utils, events, CreateChannelRequest, log, trail, ROOT,
 BOT_USERNAME, P2_GROUP_RAW, STATUS_CHAT_RAW, STATUS_TITLE, MODEL, SANDBOX, client, on_message, on_owner_command,
-on_owner_reply, on_group_message, worker, auto_stop, sweep, sweeper, load_mark, gh_login, _load_followups, followup_loop.
+on_owner_reply, on_group_message, sweep_group, worker, auto_stop, sweep, sweeper, load_mark, gh_login, _load_followups, followup_loop.
 This part assigns the globals bot_entity, group_entity, status_entity and me (declare them with "global" in main).
 
 Write these, in this order.
@@ -52,7 +52,7 @@ Write these, in this order.
    - trail("STARTED", f"listening to @{BOT_USERNAME} only; group={getattr(group_entity, 'title', None)}")
    - await client.send_message(status_entity, f"🤖 Agent started · model {MODEL} · group: {getattr(group_entity, 'title', 'not set')}")
    - asyncio.create_task(worker()); asyncio.create_task(auto_stop())
-   - try: n = await sweep("startup")
+   - try: n = await sweep("startup"); n += await sweep_group("startup")
           await client.catch_up()      (Telegram's own replay of missed updates; duplicates are filtered by accept())
           log.info("catch-up: startup found %d missed bot message(s); mark=%s", n, load_mark())
      except Exception as e: log.warning("startup catch-up failed: %r", e)
