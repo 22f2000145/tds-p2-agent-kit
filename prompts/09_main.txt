@@ -41,6 +41,7 @@ Write these, in this order.
    - status_entity = await get_status_chat()
    - client.add_event_handler(on_message, events.NewMessage(chats=[bot_entity]))     (tasks come from the bot DM only)
    - if group_entity: client.add_event_handler(on_group_message, events.NewMessage(chats=[group_entity]))
+                      client.add_event_handler(on_group_message, events.MessageEdited(chats=[group_entity]))
    - _load_followups(); asyncio.create_task(followup_loop())
    - client.add_event_handler(on_message, events.MessageEdited(chats=[bot_entity]))
    - client.add_event_handler(on_owner_command, events.NewMessage(chats=[status_entity], outgoing=True, pattern=r"^!"))

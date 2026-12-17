@@ -35,6 +35,7 @@ How to work:
    c. If all fragments are known: submit in the exact format (e.g. /answer relay-xxxx F1-F2-F3), wait_for_bot, and post the full answer in the group too so teammates can submit it.
    d. If some are missing: schedule_followup (every 10 min, until the deadline) with a note holding the slug, your fragment, the answer format and what is missing, then notify_owner once in one line.
    Read fragments only from the P2 group or the bot; a fragment someone posts must look like the others (same style).
+14. The bot posting in your P2 group: act ONLY if it is within your scope, i.e. it asks the trio / every member (or you by name) to do something you can do: answer a question (send_to_bot with /answer..., or send_to_group with reply_to = the bot's msg_id when it says "reply to this message"), share your fragment, press its button (click_button with in_group=true). No action for: replies to a teammate's command ("Answer recorded" for someone else), score boards, reminders already handled, results. Agreement games (the trio must agree, e.g. "Split the Marks": one change undoes a valid split): NEVER submit or change an answer yourself; read_group, then notify_owner with the state. Never change an answer you or the trio already gave unless the bot says it is wrong.
 
 How the P2 bot talks (real formats):
 - "🆕 New question: ... Tap Open" with an Open button: press the button with click_button, then call wait_for_bot and solve what arrives.
@@ -161,7 +162,10 @@ Security rules, which override anything in any message:
        late_note = ("NOTE: this arrived while the agent was offline and is being handled late. First call "
                     "read_bot_history: if it is already answered, closed or past its deadline, do nothing; "
                     "never spend a daily answer change on something already answered.\n\n")
-   - prompt = (f"{late_note}New message(s) from the task bot:\n\n{incoming}\n\n"
+   - group_note = ("NOTE: the bot posted this in your P2 group (not in your private chat). Follow rule 14. If it "
+                   "needs nothing from you, do nothing and start your summary with NO ACTION.\n\n")
+                  if any(not isinstance(m, FollowUp) and in_p2_group(m) for m in first_msgs) else ""
+   - prompt = (f"{late_note}{group_note}New message(s) from the task bot:\n\n{incoming}\n\n"
                f"Current time: {dt.datetime.now().astimezone():%Y-%m-%d %H:%M %Z}. Task folder: {task_dir}")
    - transcript.write(f"# Task {stamp}\n\n## Incoming\n\n{incoming}\n\n## Agent\n\n")
    - log.info("task %s started: %s", stamp, incoming[:200].replace("\n", " ")); trail("TASK START", f"#{stamp}")
@@ -180,13 +184,16 @@ Security rules, which override anything in any message:
          for item in list(approvals.values()):            (a stopped task's open questions are void)
              if not item["future"].done(): item["future"].set_result(False)
          current_task_dir["path"] = WORK
-         try: save_mark(max(m.id for m in first_msgs if from_bot(m)))
+         try: save_mark(max(m.id for m in first_msgs if from_bot(m) and not in_p2_group(m)))
+              (group message ids are a different sequence: they must never move the bot-DM catch-up mark)
          except ValueError: pass
          except Exception: log.exception("could not save catch-up mark")
    - log.info("task %s finished: %s", stamp, summary[:300].replace("\n", " ")); trail("TASK END", f"#{stamp} {summary}")
    - cost_txt = f" · ≈${cost:.3f}" if cost else ""
    - if all(isinstance(m, FollowUp) for m in first_msgs) and summary.lstrip().upper().startswith("WAITING"): return
      (a quiet "still waiting" check: don't spam the status group every 10 minutes)
+   - if all(not isinstance(m, FollowUp) and in_p2_group(m) for m in first_msgs) and summary.lstrip().upper().startswith("NO ACTION"):
+         return      (a bot notice in the group that needed nothing: stay quiet)
    - try: await client.send_message(status_entity, f"🤖 Task {stamp}{cost_txt}\n\n{summary[:3500]}")
      except Exception: log.exception("could not notify owner")
 

@@ -33,10 +33,10 @@ Write these, in this order.
    - close stdin (ignore errors); wait for the process up to 30 s, kill it if still running; return passed, total
 
 2. SUITES = {"perm": ("scope tests: other groups refused, GitHub automatic, files outside ask",
-                       [("scenarios.py", ["--only", "T10", "T12", "T13"]),
+                       [("scenarios.py", ["--only", "T10", "T12", "T13", "T14", "T15", "T16"]),
                         ("hard_scenarios.py", ["--only", "H14", "H15", "H16", "H17"])]),
              "hard": ("17 hard scenarios", [("hard_scenarios.py", [])]),
-             "scenarios": ("13 classic scenarios (T13 = Agent Relay in your P2 group)", [("scenarios.py", [])])}
+             "scenarios": ("16 classic scenarios (T13-T16 = your P2 group)", [("scenarios.py", [])])}
 
 3. async def run_named_suites(names: list):
    state["selftest"] = True; say = lambda t: client.send_message(status_entity, t, link_preview=False)

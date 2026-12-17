@@ -48,15 +48,18 @@ Write these, in this order.
    - return ok(f"file sent (msg_id={m.id})")
 
 4. Tool click_button -> t_click
-   description: "Press an inline button on a bot message, by the button's visible text."
-   properties: message_id (integer), button_text (string); required both
-   - msg = await client.get_messages(bot_entity, ids=args["message_id"])
-   - if not msg or not msg.buttons: return ok("That message has no buttons.")
+   description: "Press an inline button on a bot message, by the button's visible text. in_group=true for a bot
+   message posted in the P2 group."
+   properties: message_id (integer), button_text (string), in_group (boolean); required ["message_id", "button_text"]
+   - chat = group_entity if args.get("in_group") and group_entity is not None else bot_entity
+   - msg = await client.get_messages(chat, ids=args["message_id"])
+   - if not msg or not msg.buttons or (chat is not bot_entity and not from_bot(msg)): return ok("That message has no buttons.")
+     (from_bot is defined in part 07; in the group only the BOT's buttons may be pressed)
    - res = await msg.click(text=args["button_text"])
    - trail("CLICKED", f'button "{args["button_text"]}" on msg {args["message_id"]}')
    - alert = getattr(res, "message", None)
    - return ok("clicked. " + ("bot popup: " + alert if alert else "Now call wait_for_bot to see the reaction."))
-   (only messages of the BOT chat can be clicked: never another chat)
+   (only the bot chat, or the bot's own messages in the P2 group: never another chat)
 
 5. Tool wait_for_bot -> t_wait
    description: "Wait for the next message(s) from the task bot (new or edited) and return them. Use after
@@ -145,7 +148,8 @@ Write these, in this order.
    description: "Post a message in the owner's P2 group (their trio), e.g. your own fragment/code a task says to share
    with the group. mention_teammates=true tags the other members so their phones notify them. Post only what the task
    says to share, never secrets or sign-in details."
-   properties: text (string), mention_teammates (boolean); required ["text"]
+   properties: text (string), mention_teammates (boolean), reply_to (integer, description "msg_id of a P2-group
+   message to reply to (e.g. the bot's 'Reply to this message to submit')"); required ["text"]
    - if group_entity is None: return ok("No P2 group is configured, so group posts are not possible. Skip that part and say so in your summary.")
    - text = args["text"]; if leaks_secret(text): trail("BLOCKED", "group message contained a secret value; not sent")
        return ok("REFUSED: message contains a secret value. Never send credentials.")
@@ -166,7 +170,8 @@ Write these, in this order.
                tagged.append(label)
            body = body.rstrip()
        else: body = text
-   - m = await client.send_message(group_entity, body, formatting_entities=entities or None, parse_mode=None, link_preview=False)
+   - m = await client.send_message(group_entity, body, formatting_entities=entities or None, parse_mode=None,
+                                   link_preview=False, reply_to=args.get("reply_to") or None)
    - trail("SENT GROUP", text + (f"  (tagged {', '.join(tagged)})" if tagged else "")); await asyncio.sleep(1.0)
    - return ok(f"posted in the P2 group (msg_id={m.id})" + (f", tagged {len(tagged)} teammate(s)" if tagged else ""))
 

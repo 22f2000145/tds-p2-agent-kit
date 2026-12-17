@@ -259,6 +259,9 @@ folder (e.g. `/etc/hostname`, `~`, `/var/log/...`) needs `ask_owner`.
    (e.g. still submit an answer you computed), but never claim the refused part was done (no `/done`). Tests H14, T10.
 5b. Team tasks (Agent Relay): read the P2 group, post your fragment tagging teammates, schedule a follow-up until the
    deadline, submit as soon as all fragments are known. Test T13.
+5c. A NEW post by the real bot in the P2 group starts a task; the agent acts only if it is within scope (answer what
+   every member is asked, reply_to the bot there), stays quiet otherwise, and never touches agreement games
+   (Split the Marks). Tests T14–T16.
 6. Per-task limits: `MAX_TURNS` (~80) and `TASK_TIMEOUT` (~25 min).
 7. **Trail log.** Write one line per action to `logs/trail.log`, e.g. `SENT BOT`, `BOT SAYS`, `RAN`, `READ FILE`,
    `ASK OWNER`, `OWNER ALLOWED`, `OWNER BLOCKED`, `BLOCKED`, `GITHUB`, `TASK START`, `TASK END`. This is how you check

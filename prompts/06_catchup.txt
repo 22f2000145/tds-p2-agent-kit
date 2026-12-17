@@ -67,9 +67,16 @@ Write these, in this order.
    while True: await asyncio.sleep(SWEEP_EVERY)
                try: await sweep("periodic check") except Exception as e: log.warning("catch-up sweep failed: %r", e)
 
-7. async def on_group_message(event):   (handler for NEW messages in the P2 group; they never start a task)
+7. group_seen: set = set()
+   async def on_group_message(event):   (handler for NEW and EDITED messages in the P2 group)
    - msg = event.message; if msg.sender_id == me.id: return
-   - group_inbox.put_nowait(msg); trail("GROUP SAYS", (msg.text or "[attachment]")[:300])
+   - edited = getattr(msg, "edit_date", None)
+   - if from_bot(msg) and not edited:     (the REAL bot, checked by numeric id, posted in the P2 group)
+         key = (msg.id, None); if key not in group_seen: group_seen.add(key)
+             trail("BOT SAYS", "(group) " + (msg.text or "[attachment]")); await inbox.put(msg)     (= a task)
+     elif not edited: group_inbox.put_nowait(msg); trail("GROUP SAYS", (msg.text or "[attachment]")[:300])
+     (teammates' messages and impersonators never start a task; bot EDITS, e.g. a live "Group answers" board,
+      only wake follow-ups below)
    - for f in followups: if time.time() - f.get("last_run", 0) > 60: _queue_followup(f, "new message in the P2 group")
      (a teammate posted: check waiting team tasks now, at most once a minute each)
 

@@ -13,7 +13,8 @@ while you sleep.
 - **Safe by design.** It talks only to the bot, your private status group and **your own P2 group** (you type its
   name once). Every other group or chat is refused without even asking. It never leaks your login or keys.
 - **Team tasks work.** In tasks like *Agent Relay* it posts your fragment in your P2 group, tags your teammates so
-  their phones ping, keeps checking until the deadline and submits as soon as all fragments are there.
+  their phones ping, keeps checking until the deadline and submits as soon as all fragments are there. When the bot
+  posts something in your group it replies if it's meant for you, and stays out of agreement games like Split the Marks.
 - **GitHub without the nagging.** Tasks that need a repo or gist run without asking, but only on NEW repos it creates
   (your existing repos are never changed). Repos are kept for you to delete; gists delete themselves 20 min after
   submitting.
